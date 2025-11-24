@@ -1,0 +1,5 @@
+{
+  "name": "RepoManager AI",
+  "description": "A markdown-based project management tool that visualizes file structures and uses Gemini AI to analyze task documentation and security audits.",
+  "requestFramePermissions": []
+}
