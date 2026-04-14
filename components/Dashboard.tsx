@@ -239,37 +239,44 @@ export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) =
     return items.sort((a, b) => b.updatedDate.localeCompare(a.updatedDate));
   }, [projects]);
 
-  const stats = useMemo(() => {
-    const totalTasks = projects.reduce((s, p) => s + p.tasks.length, 0);
-    const doneTasks  = projects.reduce((s, p) => s + p.tasks.filter(t => isTaskDone(t.status)).length, 0);
-    const inProgress = projects.reduce((s, p) => s + p.tasks.filter(t => {
-      const st = t.status.toLowerCase();
-      return !isTaskDone(t.status) && (st.includes('progress') || st.includes('进行'));
-    }).length, 0);
-    const pendingMilestones = projects.reduce((s, p) => s + p.milestones.filter(m => !isTaskDone(m.status)).length, 0);
-    const avgProgress = projects.length === 0 ? 0 : Math.round(projects.reduce((s, p) => s + p.progress, 0) / projects.length);
-    return { totalTasks, doneTasks, inProgress, pendingMilestones, avgProgress };
-  }, [projects]);
-
-  const activityData = useMemo(() => {
+  const { stats, activityData, nextDDLMap } = useMemo(() => {
     const counts = new Map<string, number>();
-    let max = 0;
-    projects.forEach(p =>
+    const nextDDLMap = new Map<string, string>();
+    let activityMax = 0, totalTasks = 0, doneTasks = 0, inProgress = 0, pendingMilestones = 0;
+
+    projects.forEach(p => {
+      totalTasks += p.tasks.length;
       p.tasks.forEach(t => {
-        if (t.updatedDate && t.updatedDate !== '-' && isTaskDone(t.status)) {
-          // normalize date: try to parse YYYY-MM-DD or similar
-          const raw = t.updatedDate.trim();
-          const d = new Date(raw);
-          if (!isNaN(d.getTime())) {
-            const key = d.toISOString().slice(0, 10);
-            const n = (counts.get(key) ?? 0) + 1;
-            counts.set(key, n);
-            if (n > max) max = n;
+        const done = isTaskDone(t.status);
+        if (done) {
+          doneTasks++;
+          if (t.updatedDate && t.updatedDate !== '-') {
+            const d = new Date(t.updatedDate.trim());
+            if (!isNaN(d.getTime())) {
+              const key = d.toISOString().slice(0, 10);
+              const n = (counts.get(key) ?? 0) + 1;
+              counts.set(key, n);
+              if (n > activityMax) activityMax = n;
+            }
           }
+        } else {
+          const st = t.status.toLowerCase();
+          if (st.includes('progress') || st.includes('进行')) inProgress++;
         }
-      })
-    );
-    return { counts, max };
+      });
+      pendingMilestones += p.milestones.filter(m => !isTaskDone(m.status)).length;
+      const next = p.milestones
+        .filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD')
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      nextDDLMap.set(p.fileId, next?.date ?? 'zzz');
+    });
+
+    const avgProgress = projects.length === 0 ? 0 : Math.round(projects.reduce((s, p) => s + p.progress, 0) / projects.length);
+    return {
+      stats: { totalTasks, doneTasks, inProgress, pendingMilestones, avgProgress },
+      activityData: { counts, max: activityMax },
+      nextDDLMap,
+    };
   }, [projects]);
 
 return (
@@ -341,11 +348,9 @@ return (
           onMouseUp={onMouseUp}
           onMouseLeave={onMouseUp}
         >
-        {[...projects].sort((a, b) => {
-          const da = a.milestones.filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD').sort((x,y) => x.date.localeCompare(y.date))[0]?.date ?? 'zzz';
-          const db = b.milestones.filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD').sort((x,y) => x.date.localeCompare(y.date))[0]?.date ?? 'zzz';
-          return da.localeCompare(db);
-        }).map((p, i) => {
+        {[...projects].sort((a, b) =>
+          (nextDDLMap.get(a.fileId) ?? 'zzz').localeCompare(nextDDLMap.get(b.fileId) ?? 'zzz')
+        ).map((p, i) => {
           const hue = (projects.indexOf(p) * 67) % 360;
           return (
             <div
@@ -363,18 +368,15 @@ return (
                 </div>
               </div>
 
-              {/* Middle: next DDL + task count */}
               <div className="overview-segment-mid">
                 {(() => {
-                  const next = p.milestones
-                    .filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD')
-                    .sort((a, b) => a.date.localeCompare(b.date))[0];
+                  const ddl = nextDDLMap.get(p.fileId);
                   return (
                     <>
-                      {next ? (
+                      {ddl && ddl !== 'zzz' ? (
                         <div className="overview-ddl">
                           <span className="overview-ddl-icon">⏱</span>
-                          <span className="overview-ddl-date mono">{next.date}</span>
+                          <span className="overview-ddl-date mono">{ddl}</span>
                         </div>
                       ) : (
                         <div className="overview-ddl overview-ddl--none mono">No DDL</div>

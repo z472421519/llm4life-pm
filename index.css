@@ -33,11 +33,6 @@ html.dark {
   --text-faint:   #4e4a68;
 }
 
-html.dark body {
-  background: var(--bg);
-  color: var(--text);
-}
-
 html.dark body::after {
   background:
     radial-gradient(ellipse 60% 50% at 10% 15%,  rgba(91, 79, 255, 0.18) 0%, transparent 65%),
