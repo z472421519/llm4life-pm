@@ -176,7 +176,7 @@ type SortKey = 'progress-desc' | 'progress-asc' | 'name';
 
 export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) => {
   const projects = useMemo(() => parseAllProjects(root), [root]);
-  const [sortKey, setSortKey] = useState<SortKey>('progress-desc');
+  const [sortKey, setSortKey] = useState<SortKey>('progress-asc');
   const [filterType, setFilterType] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [showCompleted, setShowCompleted] = useState(false);
