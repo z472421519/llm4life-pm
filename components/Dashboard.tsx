@@ -1,223 +1,252 @@
 
-import React, { useMemo } from 'react';
-import { FileNode, ProjectData } from '../types';
-import { parseAllProjects } from '../services/templateParser';
-import { 
-    PieChart, Pie, Cell, Tooltip, ResponsiveContainer, 
-    BarChart, Bar, XAxis, YAxis, CartesianGrid 
-} from 'recharts';
-import { 
-    Briefcase, Calendar, CheckCircle, 
-    Clock, AlertCircle, User, ArrowRight 
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { FileNode } from '../types';
+import { parseAllProjects, isTaskDone } from '../services/templateParser';
+
+const RingProgress: React.FC<{ pct: number; hue: number }> = ({ pct, hue }) => {
+  const r = 24, cx = 30, cy = 30;
+  const circ = 2 * Math.PI * r;
+  const dash = (pct / 100) * circ;
+  const color = `hsl(${hue}, 65%, 52%)`;
+  return (
+    <svg width={60} height={60} style={{ flexShrink: 0 }}>
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={`hsl(${hue}, 35%, 92%)`} strokeWidth={5} />
+      <circle
+        cx={cx} cy={cy} r={r} fill="none"
+        stroke={color} strokeWidth={5}
+        strokeDasharray={`${dash} ${circ}`}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${cx} ${cy})`}
+        style={{ transition: 'stroke-dasharray 1.1s cubic-bezier(0.22,1,0.36,1)' }}
+      />
+    </svg>
+  );
+};
 
 interface DashboardProps {
   root: FileNode;
+  onSelectProject: (fileId: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ root }) => {
-  // 1. Parse all files locally without API
+const STATUS_COLOR: Record<string, string> = {
+  done:       'var(--ok)',
+  inprogress: 'var(--accent)',
+  pending:    'var(--text-faint)',
+};
+
+const statusKey = (s: string) => {
+  if (isTaskDone(s)) return 'done';
+  if (s.toLowerCase().includes('progress') || s.toLowerCase().includes('进行')) return 'inprogress';
+  return 'pending';
+};
+
+type SortKey = 'progress-desc' | 'progress-asc' | 'name';
+
+export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) => {
   const projects = useMemo(() => parseAllProjects(root), [root]);
+  const [sortKey, setSortKey] = useState<SortKey>('progress-desc');
+  const [filterType, setFilterType] = useState<string>('all');
 
-  // 2. Aggregate Data for Charts
-  const statusStats = useMemo(() => {
-      let done = 0;
-      let pending = 0;
-      let inProgress = 0;
-
-      projects.forEach(p => {
-          p.tasks.forEach(t => {
-              const s = t.status.toLowerCase();
-              if (s.includes('done') || s.includes('完成')) done++;
-              else if (s.includes('pending')) pending++;
-              else inProgress++;
-          });
-      });
-
-      return [
-          { name: 'Done', value: done, color: '#10b981' },
-          { name: 'In Progress', value: inProgress, color: '#3b82f6' },
-          { name: 'Pending', value: pending, color: '#64748b' }
-      ];
+  const types = useMemo(() => {
+    const set = new Set(projects.map(p => p.type).filter(Boolean));
+    return ['all', ...Array.from(set)];
   }, [projects]);
 
+  const visibleProjects = useMemo(() => {
+    let list = filterType === 'all' ? projects : projects.filter(p => p.type === filterType);
+    if (sortKey === 'progress-desc') list = [...list].sort((a, b) => b.progress - a.progress);
+    else if (sortKey === 'progress-asc') list = [...list].sort((a, b) => a.progress - b.progress);
+    else if (sortKey === 'name') list = [...list].sort((a, b) => a.projectName.localeCompare(b.projectName));
+    return list;
+  }, [projects, sortKey, filterType]);
+
   const upcomingMilestones = useMemo(() => {
-      let all: { project: string, name: string, date: string, status: string }[] = [];
-      projects.forEach(p => {
-          p.milestones.forEach(m => {
-             if (!m.status.toLowerCase().includes('done')) {
-                 all.push({ ...m, project: p.projectName });
-             }
-          });
-      });
-      // Simple date sort string comparison (YYYY-MM-DD or MM.DD)
-      return all.sort((a, b) => a.date.localeCompare(b.date));
+    const all: { project: string; name: string; date: string }[] = [];
+    projects.forEach(p =>
+      p.milestones.forEach(m => {
+        if (!isTaskDone(m.status)) all.push({ ...m, project: p.projectName });
+      })
+    );
+    return all.sort((a, b) => a.date.localeCompare(b.date));
+  }, [projects]);
+
+const recentActivity = useMemo(() => {
+    const items: { project: string; fileId: string; name: string; owner: string; status: string; updatedDate: string }[] = [];
+    projects.forEach(p =>
+      p.tasks.forEach(t => {
+        if (t.updatedDate && t.updatedDate !== '-' && isTaskDone(t.status)) {
+          items.push({ project: p.projectName, fileId: p.fileId, name: t.name, owner: t.owner, status: t.status, updatedDate: t.updatedDate });
+        }
+      })
+    );
+    return items.sort((a, b) => b.updatedDate.localeCompare(a.updatedDate));
   }, [projects]);
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-950 p-8 custom-scrollbar">
-      <div className="max-w-7xl mx-auto space-y-8">
-        
-        <div className="flex items-center justify-between">
-            <div>
-                <h1 className="text-3xl font-bold text-white mb-2">Project Portfolio</h1>
-                <p className="text-slate-400">
-                    Tracking {projects.length} projects from local repository
-                </p>
+    <div className="dashboard">
+
+      {/* Header */}
+      <div className="dashboard-header fade-up">
+        <div>
+          <div className="dashboard-eyebrow">Research Portfolio</div>
+          <div className="dashboard-title display">Project Archive</div>
+        </div>
+        <div className="dashboard-meta mono">
+          <div>{projects.length} active projects</div>
+          <div style={{ color: 'var(--text-faint)', marginTop: 4 }}>
+            {new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}
+          </div>
+        </div>
+      </div>
+
+      {/* Overview bar */}
+      <div className="overview-bar fade-up stagger-1">
+        {projects.map((p, i) => (
+          <div
+            key={p.fileId}
+            className="overview-segment"
+            style={{ '--hue': `${(i * 67) % 360}deg` } as React.CSSProperties}
+            onClick={() => onSelectProject(p.fileId)}
+          >
+            <div className="overview-segment-body">
+              <RingProgress pct={p.progress} hue={(i * 67) % 360} />
+              <div className="overview-segment-info">
+                <div className="overview-segment-name">{p.projectName}</div>
+                <div className="overview-segment-type">{p.type || 'Project'}</div>
+                <div className="overview-segment-pct" style={{ color: `hsl(${(i * 67) % 360}, 60%, 48%)` }}>{p.progress}%</div>
+              </div>
             </div>
-            <div className="bg-slate-900 border border-slate-800 px-4 py-2 rounded-lg">
-                <span className="text-sm text-slate-400">Local Mode Active</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Sort / Filter bar — full width above grid */}
+      <div className="filter-bar fade-up stagger-1">
+        <span className="filter-label">排序</span>
+        <div className="filter-group">
+          {(['progress-desc', 'progress-asc', 'name'] as SortKey[]).map(k => (
+            <button
+              key={k}
+              className={`filter-btn${sortKey === k ? ' active' : ''}`}
+              onClick={() => setSortKey(k)}
+            >
+              {k === 'progress-desc' ? '进度 ↓' : k === 'progress-asc' ? '进度 ↑' : '名称'}
+            </button>
+          ))}
+        </div>
+        {types.length > 2 && (
+          <>
+            <div className="filter-divider" />
+            <span className="filter-label">类型</span>
+            <div className="filter-group">
+              {types.map(t => (
+                <button
+                  key={t}
+                  className={`filter-btn${filterType === t ? ' active' : ''}`}
+                  onClick={() => setFilterType(t)}
+                >
+                  {t === 'all' ? '全部' : t}
+                </button>
+              ))}
             </div>
+          </>
+        )}
+      </div>
+
+      {/* Main grid */}
+      <div className="main-grid">
+
+        {/* Left: Project cards */}
+        <div>
+          {visibleProjects.map((project, i) => (
+            <div
+              key={project.fileId}
+              className={`project-card fade-up stagger-${Math.min(i + 1, 6)}`}
+              onClick={() => onSelectProject(project.fileId)}
+            >
+              <div className="project-card-top">
+                <div className="project-code mono">PROJ-{String(i + 1).padStart(3, '0')}</div>
+                <span className="tag">{project.type}</span>
+              </div>
+              <div className="project-name display">{project.projectName}</div>
+              <div className="project-owner mono">
+                <span style={{ color: 'var(--text-faint)' }}>PI</span>
+                {'  '}{project.owner}
+              </div>
+              <div className="progress-track">
+                <div className="progress-fill" style={{ '--fill': `${project.progress}%` } as React.CSSProperties} />
+              </div>
+              <div className="progress-label mono">
+                <span>Progress</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ color: project.progress > 60 ? 'var(--ok)' : 'var(--text-muted)' }}>
+                    {project.progress}%
+                  </span>
+                  <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 700 }}>打开 →</span>
+                </span>
+              </div>
+              {project.nextSteps.length > 0 && (
+                <div className="next-steps">
+                  {project.nextSteps.map((step, j) => (
+                    <div key={j} className="step-item">{step}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
-        {/* Overview Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                <div className="flex items-center gap-3 mb-2">
-                    <Briefcase className="text-blue-500" size={20} />
-                    <h3 className="text-slate-400 font-medium">Active Projects</h3>
-                </div>
-                <p className="text-3xl font-bold text-white">{projects.length}</p>
-            </div>
-            <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                <div className="flex items-center gap-3 mb-2">
-                    <CheckCircle className="text-emerald-500" size={20} />
-                    <h3 className="text-slate-400 font-medium">Tasks Completed</h3>
-                </div>
-                <p className="text-3xl font-bold text-white">{statusStats.find(s => s.name === 'Done')?.value || 0}</p>
-            </div>
-            <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                 <div className="flex items-center gap-3 mb-2">
-                    <Clock className="text-yellow-500" size={20} />
-                    <h3 className="text-slate-400 font-medium">In Progress</h3>
-                </div>
-                <p className="text-3xl font-bold text-white">{statusStats.find(s => s.name === 'In Progress')?.value || 0}</p>
-            </div>
-            <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                 <div className="flex items-center gap-3 mb-2">
-                    <AlertCircle className="text-slate-500" size={20} />
-                    <h3 className="text-slate-400 font-medium">Next Milestones</h3>
-                </div>
-                <p className="text-3xl font-bold text-white">{upcomingMilestones.length}</p>
-            </div>
+        {/* Right panel */}
+        <div className="right-panel">
+
+          {/* Milestones */}
+          <div className="panel-box fade-up stagger-2">
+            <div className="panel-title mono">Upcoming Milestones</div>
+            {upcomingMilestones.length === 0 ? (
+              <div className="panel-empty mono">No pending milestones</div>
+            ) : (
+              <div className="milestone-list">
+                {upcomingMilestones.map((m, i) => (
+                  <div key={i} className="milestone-item">
+                    <div className="milestone-date mono">{m.date}</div>
+                    <div>
+                      <div className="milestone-name">{m.name}</div>
+                      <div className="milestone-project mono">{m.project}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent completed */}
+          <div className="panel-box fade-up stagger-3">
+            <div className="panel-title mono">最近完成</div>
+            {recentActivity.length === 0 ? (
+              <div className="panel-empty mono">暂无已完成任务</div>
+            ) : (
+              <div className="activity-scroll">
+                {recentActivity.map((item, i) => (
+                  <div
+                    key={i}
+                    className="activity-item"
+                    onClick={() => onSelectProject(item.fileId)}
+                    title={`打开 ${item.project}`}
+                  >
+                    <div style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: STATUS_COLOR[statusKey(item.status)] }} />
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.name}
+                    </div>
+                    <div style={{ flexShrink: 0, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-faint)' }}>
+                      {item.updatedDate}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
         </div>
-
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
-            {/* Left Col: Project Cards */}
-            <div className="lg:col-span-2 space-y-6">
-                <h3 className="text-lg font-semibold text-white">Project Status</h3>
-                <div className="grid grid-cols-1 gap-4">
-                    {projects.map((project) => (
-                        <div key={project.fileId} className="bg-slate-900 rounded-xl border border-slate-800 p-6 hover:border-blue-500/30 transition-all group">
-                            <div className="flex items-start justify-between mb-4">
-                                <div>
-                                    <h4 className="text-lg font-bold text-blue-100 group-hover:text-blue-400 transition-colors">
-                                        {project.projectName}
-                                    </h4>
-                                    <div className="flex items-center gap-4 mt-1 text-sm text-slate-500">
-                                        <span className="flex items-center gap-1"><User size={12}/> {project.owner}</span>
-                                        <span className="bg-slate-800 px-2 py-0.5 rounded text-xs border border-slate-700">{project.type}</span>
-                                    </div>
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-2xl font-bold text-white">{project.progress}%</div>
-                                    <div className="text-xs text-slate-500">Overall Progress</div>
-                                </div>
-                            </div>
-                            
-                            {/* Progress Bar */}
-                            <div className="w-full bg-slate-800 rounded-full h-2 mb-4 overflow-hidden">
-                                <div 
-                                    className="bg-blue-600 h-2 rounded-full transition-all duration-500" 
-                                    style={{ width: `${project.progress}%` }}
-                                ></div>
-                            </div>
-
-                            {/* Next Steps Snippet */}
-                            {project.nextSteps.length > 0 && (
-                                <div className="bg-slate-950/50 rounded-lg p-3 border border-slate-800/50">
-                                    <p className="text-xs text-slate-500 font-bold mb-1 uppercase">Next Actions</p>
-                                    <ul className="space-y-1">
-                                        {project.nextSteps.slice(0, project.nextSteps.length).map((step, i) => (
-                                            <li key={i} className="text-sm text-slate-300 flex items-center gap-2 truncate">
-                                                <ArrowRight size={12} className="text-blue-500" />
-                                                {step}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {/* Right Col: Charts & Milestones */}
-            <div className="space-y-8">
-                
-                {/* Task Distribution Chart */}
-                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                    <h3 className="text-lg font-semibold text-white mb-4">Global Task Status</h3>
-                    <div className="h-48">
-                         <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={statusStats}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={40}
-                                    outerRadius={60}
-                                    paddingAngle={5}
-                                    dataKey="value"
-                                >
-                                    {statusStats.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
-                                    ))}
-                                </Pie>
-                                <Tooltip 
-                                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc' }}
-                                    itemStyle={{ color: '#f8fafc' }}
-                                />
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </div>
-                    <div className="flex justify-center gap-3 flex-wrap mt-2">
-                        {statusStats.map((entry, i) => (
-                            <div key={i} className="flex items-center gap-1 text-xs text-slate-400">
-                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }}></span>
-                                {entry.name} ({entry.value})
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Upcoming Milestones */}
-                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 flex flex-col h-[400px]">
-                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                        <Calendar size={18} className="text-purple-400"/>
-                        Upcoming Milestones
-                    </h3>
-                    <div className="flex-1 overflow-y-auto space-y-4 pr-2 custom-scrollbar">
-                        {upcomingMilestones.length === 0 ? (
-                            <p className="text-slate-500 text-sm">No pending milestones found.</p>
-                        ) : (
-                            upcomingMilestones.map((m, i) => (
-                                <div key={i} className="relative pl-4 border-l-2 border-slate-800 pb-1">
-                                    <div className="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-slate-700 border-2 border-slate-900"></div>
-                                    <div className="text-xs text-slate-500 font-mono mb-0.5">{m.date}</div>
-                                    <div className="text-sm font-medium text-slate-200">{m.name}</div>
-                                    <div className="text-xs text-blue-400 mt-0.5">{m.project}</div>
-                                </div>
-                            ))
-                        )}
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
       </div>
     </div>
   );

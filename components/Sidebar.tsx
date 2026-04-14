@@ -1,19 +1,19 @@
 
 import React, { useState } from 'react';
 import { FileNode, FileType } from '../types';
-import { ChevronRight, ChevronDown, FileText, Image as ImageIcon, Folder, FolderOpen } from 'lucide-react';
+import { ChevronRight, ChevronDown, FolderOpen } from 'lucide-react';
 
-interface SidebarProps {
+interface TreeNodeProps {
   node: FileNode;
   onSelect: (node: FileNode) => void;
   selectedId: string | null;
   depth?: number;
 }
 
-export const FileTreeNode: React.FC<SidebarProps> = ({ node, onSelect, selectedId, depth = 0 }) => {
-  const [isOpen, setIsOpen] = useState(depth < 1); // Auto expand root
+export const FileTreeNode: React.FC<TreeNodeProps> = ({ node, onSelect, selectedId, depth = 0 }) => {
+  const [isOpen, setIsOpen] = useState(depth < 1);
 
-  const handleToggle = (e: React.MouseEvent) => {
+  const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (node.type === FileType.FOLDER) {
       setIsOpen(!isOpen);
@@ -22,43 +22,33 @@ export const FileTreeNode: React.FC<SidebarProps> = ({ node, onSelect, selectedI
     }
   };
 
-  const getIcon = () => {
-    switch (node.type) {
-      case FileType.FOLDER: return isOpen ? <Folder size={16} className="text-blue-400" /> : <Folder size={16} className="text-slate-400" />;
-      case FileType.MARKDOWN: return <FileText size={16} className="text-emerald-400" />;
-      case FileType.IMAGE: return <ImageIcon size={16} className="text-purple-400" />;
-      default: return <FileText size={16} className="text-slate-400" />;
-    }
-  };
-
-  // Clean up the name for display (remove hash)
   const displayName = node.name.replace(/ [a-f0-9]{32}\.md$/, '').replace(/\.md$/, '');
 
+  const isSelected = selectedId === node.id;
+  const isFolder = node.type === FileType.FOLDER;
+
   return (
-    <div className="select-none">
+    <div style={{ userSelect: 'none' }}>
       <div
-        className={`flex items-center gap-2 py-1.5 px-2 hover:bg-slate-800 cursor-pointer rounded transition-colors ${
-          selectedId === node.id ? 'bg-slate-800 text-blue-300 border-l-2 border-blue-400' : 'text-slate-400'
-        }`}
-        style={{ paddingLeft: `${depth * 12 + 8}px` }}
-        onClick={handleToggle}
+        className={`tree-node${isSelected ? ' selected' : ''}${isFolder ? ' folder-node' : ''}`}
+        style={{ paddingLeft: `${depth * 14 + 10}px` }}
+        onClick={handleClick}
       >
-        <span className="flex-shrink-0">
-            {node.type === FileType.FOLDER && (
-                <span className="mr-1 inline-block w-4">
-                     {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                </span>
-            )}
-            {node.type !== FileType.FOLDER && <span className="mr-1 inline-block w-4" />}
+        {isFolder ? (
+          <span style={{ width: 14, flexShrink: 0, color: 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
+            {isOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          </span>
+        ) : (
+          <span style={{ width: 14, flexShrink: 0, color: 'var(--text-faint)', fontSize: 12, fontFamily: 'var(--font-mono)' }}>—</span>
+        )}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {displayName}
         </span>
-        
-        {getIcon()}
-        <span className="text-sm truncate font-medium">{displayName}</span>
       </div>
 
       {isOpen && node.children && (
-        <div className="border-l border-slate-800/50 ml-3">
-          {node.children.map((child) => (
+        <div style={{ borderLeft: '1px solid var(--border-light)', marginLeft: depth === 0 ? 16 : 16 }}>
+          {node.children.map(child => (
             <FileTreeNode
               key={child.id}
               node={child}
@@ -73,36 +63,40 @@ export const FileTreeNode: React.FC<SidebarProps> = ({ node, onSelect, selectedI
   );
 };
 
-interface SidebarContainerProps {
-    root: FileNode; 
-    onSelect: (n: FileNode) => void; 
-    selectedId: string | null;
-    onOpenDirectory: () => void;
+interface SidebarProps {
+  root: FileNode;
+  onSelect: (n: FileNode) => void;
+  selectedId: string | null;
+  onOpenDirectory: () => void;
 }
 
-export const Sidebar: React.FC<SidebarContainerProps> = ({ root, onSelect, selectedId, onOpenDirectory }) => {
-    return (
-        <div className="w-80 bg-slate-900 border-r border-slate-800 h-screen flex flex-col">
-            <div className="p-4 border-b border-slate-800">
-                <h2 className="text-lg font-bold text-slate-100 tracking-tight flex items-center gap-2 mb-4">
-                    <span className="bg-blue-600 w-2 h-6 rounded-full"></span>
-                    Project Index
-                </h2>
-                
-                <button 
-                    onClick={onOpenDirectory}
-                    className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 px-3 rounded-lg text-sm font-medium transition-colors border border-slate-700"
-                >
-                    <FolderOpen size={16} />
-                    Open Local Project
-                </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2">
-                <FileTreeNode node={root} onSelect={onSelect} selectedId={selectedId} />
-            </div>
-             <div className="p-3 border-t border-slate-800 text-xs text-slate-500 text-center">
-                {process.env.API_KEY ? 'Gemini AI Active' : 'API Key Required for AI'}
-            </div>
+export const Sidebar: React.FC<SidebarProps> = ({ root, onSelect, selectedId, onOpenDirectory }) => {
+  return (
+    <div className="sidebar">
+      <div className="sidebar-header">
+        <div className="sidebar-logo">
+          <span className="sidebar-logo-mark" />
+          <div>
+            <div className="sidebar-title">Archival</div>
+            <div className="sidebar-subtitle">Intelligence System</div>
+          </div>
         </div>
-    )
-}
+        <button className="btn-open" onClick={onOpenDirectory}>
+          <FolderOpen size={13} />
+          Open Directory
+        </button>
+      </div>
+
+      <div className="sidebar-tree">
+        <FileTreeNode node={root} onSelect={onSelect} selectedId={selectedId} />
+      </div>
+
+      <div className="sidebar-footer">
+        <span className="status-dot" />
+        <span className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
+          {process.env.API_KEY ? 'Gemini Active' : 'API Key Required'}
+        </span>
+      </div>
+    </div>
+  );
+};

@@ -3,14 +3,12 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { AIAnalysisResult, FileNode, FileType, DependencyGraphData } from "../types";
 
 const apiKey = process.env.API_KEY || '';
+const requireApiKey = () => { if (!apiKey) throw new Error("API Key is missing"); };
 
-// Initialize the client strictly as per guidelines
 const ai = new GoogleGenAI({ apiKey });
 
 export const analyzeMarkdownContent = async (fileName: string, content: string): Promise<AIAnalysisResult> => {
-  if (!apiKey) {
-    throw new Error("API Key is missing");
-  }
+  requireApiKey();
 
   const model = "gemini-2.5-flash";
   
@@ -71,7 +69,7 @@ export const analyzeMarkdownContent = async (fileName: string, content: string):
 };
 
 export const chatWithContext = async (history: {role: string, parts: string}[], newMessage: string) => {
-    if (!apiKey) throw new Error("API Key missing");
+    requireApiKey();
     
     const chat = ai.chats.create({
         model: "gemini-2.5-flash",
@@ -85,26 +83,20 @@ export const chatWithContext = async (history: {role: string, parts: string}[], 
     return result.text;
 }
 
-// Helper to flatten file tree for global context
 const getAllMarkdownFiles = (node: FileNode): {id: string, name: string, excerpt: string}[] => {
-    let files: {id: string, name: string, excerpt: string}[] = [];
-    if (node.type === FileType.MARKDOWN && node.content) {
-        files.push({
-            id: node.id,
-            name: node.name,
-            excerpt: node.content.substring(0, 300) // Send first 300 chars to AI
-        });
-    }
-    if (node.children) {
-        node.children.forEach(child => {
-            files = files.concat(getAllMarkdownFiles(child));
-        });
-    }
+    const files: {id: string, name: string, excerpt: string}[] = [];
+    const collect = (n: FileNode) => {
+        if (n.type === FileType.MARKDOWN && n.content) {
+            files.push({ id: n.id, name: n.name, excerpt: n.content.substring(0, 300) });
+        }
+        n.children?.forEach(collect);
+    };
+    collect(node);
     return files;
 };
 
 export const analyzeProjectDependencies = async (rootNode: FileNode): Promise<DependencyGraphData> => {
-    if (!apiKey) throw new Error("API Key missing");
+    requireApiKey();
 
     const files = getAllMarkdownFiles(rootNode);
     const filesJson = JSON.stringify(files, null, 2);
@@ -181,7 +173,7 @@ export const analyzeProjectDependencies = async (rootNode: FileNode): Promise<De
         // Fallback dummy data
         return {
             nodes: files.slice(0, 3).map((f, i) => ({ id: f.id, name: f.name.substring(0, 15), level: i, description: "Mock Node" })),
-            edges: [{ from: files[0].id, to: files[1].id }],
+            edges: [{ from: files[0]?.id, to: files[1]?.id, reason: 'Fallback' }],
             summary: "Failed to generate graph. Please check API Key."
         };
     }

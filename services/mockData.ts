@@ -56,71 +56,32 @@ Abstract placeholder for ${name}.
 - **待办事项**：Meeting with team regarding architecture.
 `;
 
+const makeProjectFolder = (
+    id: string, folderName: string,
+    projectName: string, owner: string, type: string, progress: number
+): FileNode => ({
+    id,
+    name: folderName,
+    type: FileType.FOLDER,
+    path: `/${folderName}`,
+    children: [{
+        id: `${id}-overview`,
+        name: "Overview.md",
+        type: FileType.MARKDOWN,
+        path: `/${folderName}/Overview.md`,
+        content: generateTemplateContent(projectName, owner, type, progress)
+    }]
+});
+
 export const fileSystemData: FileNode = {
   id: "root",
   name: "Research Workspace",
   type: FileType.FOLDER,
   path: "/",
   children: [
-    {
-        id: "folder-1",
-        name: "Agent GUI Security",
-        type: FileType.FOLDER,
-        path: "/Agent GUI Security",
-        children: [
-            {
-                id: "proj-1",
-                name: "Overview.md",
-                type: FileType.MARKDOWN,
-                path: "/Agent GUI Security/Overview.md",
-                content: generateTemplateContent("Agent GUI Security", "Zhang San", "Security Audit", 75)
-            }
-        ]
-    },
-    {
-        id: "folder-2",
-        name: "Binary Analysis",
-        type: FileType.FOLDER,
-        path: "/Binary Analysis",
-        children: [
-            {
-                id: "proj-2",
-                name: "Overview.md",
-                type: FileType.MARKDOWN,
-                path: "/Binary Analysis/Overview.md",
-                content: generateTemplateContent("Firmware Logic Audit", "Li Si", "Reverse Engineering", 20)
-            }
-        ]
-    },
-    {
-        id: "folder-3",
-        name: "Rust Memory Safety",
-        type: FileType.FOLDER,
-        path: "/Rust Memory Safety",
-        children: [
-             {
-                id: "proj-3",
-                name: "Overview.md",
-                type: FileType.MARKDOWN,
-                path: "/Rust Memory Safety/Overview.md",
-                content: generateTemplateContent("Rust Smart Pointer", "Wang Wu", "Language Research", 45)
-            }
-        ]
-    },
-    {
-        id: "folder-4",
-        name: "Templates",
-        type: FileType.FOLDER,
-        path: "/Templates",
-        children: [
-            {
-                id: "template-file",
-                name: "Overview.md",
-                type: FileType.MARKDOWN,
-                path: "/Templates/Overview.md",
-                content: generateTemplateContent("New Project Template", "User", "Template", 0)
-            }
-        ]
-    }
+    makeProjectFolder("folder-1", "Agent GUI Security",  "Agent GUI Security",    "Zhang San", "Security Audit",     75),
+    makeProjectFolder("folder-2", "Binary Analysis",     "Firmware Logic Audit",  "Li Si",     "Reverse Engineering", 20),
+    makeProjectFolder("folder-3", "Rust Memory Safety",  "Rust Smart Pointer",    "Wang Wu",   "Language Research",   45),
+    makeProjectFolder("folder-4", "Templates",           "New Project Template",  "User",      "Template",             0),
   ]
 };

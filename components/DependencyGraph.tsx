@@ -7,6 +7,9 @@ interface Props {
     data: DependencyGraphData;
 }
 
+const cleanNodeName = (name: string) =>
+    name.replace(/ [a-f0-9]{32}\.md$/, '').replace(/\.md$/, '');
+
 export const DependencyGraph: React.FC<Props> = ({ data }) => {
     if (!data.nodes || data.nodes.length === 0) return null;
 
@@ -115,7 +118,7 @@ export const DependencyGraph: React.FC<Props> = ({ data }) => {
                         >
                             <div className="text-xs font-bold text-slate-500 uppercase mb-1">Level {node.level}</div>
                             <div className="text-sm font-medium text-slate-200 truncate" title={node.name}>
-                                {node.name.replace(/ [a-f0-9]{32}\.md$/, '').replace(/\.md$/, '').substring(0, 20)}
+                                {cleanNodeName(node.name).substring(0, 20)}
                             </div>
                             
                             {/* Tooltip */}

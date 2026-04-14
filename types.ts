@@ -33,7 +33,8 @@ export interface ProjectTask {
   name: string;
   owner: string;
   status: string;
-  date: string;
+  date: string;        // 预估完成日期
+  updatedDate: string; // 最近更新日期
 }
 
 export interface ProjectData {
