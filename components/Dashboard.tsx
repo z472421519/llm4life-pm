@@ -1,19 +1,151 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { FileNode } from '../types';
 import { parseAllProjects, isTaskDone } from '../services/templateParser';
 
+// ── Activity heatmap (GitHub style) ──────────────────────────────────
+const WEEKS = 20;
+const CELL = 13, GAP = 3, DAY_LABEL_W = 28, MONTH_LABEL_H = 18;
+
+const ActivityHeatmap: React.FC<{ counts: Map<string, number>; maxCount: number; total: number }> = ({ counts, maxCount, total }) => {
+  const today = new Date();
+  const dayOfWeek = today.getDay();
+  const start = new Date(today);
+  start.setDate(today.getDate() - (dayOfWeek + 7 * (WEEKS - 1)));
+
+  const cells: { date: string; count: number; col: number; row: number }[] = [];
+  for (let i = 0; i < WEEKS * 7; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    const key = d.toISOString().slice(0, 10);
+    cells.push({ date: key, count: counts.get(key) ?? 0, col: Math.floor(i / 7), row: i % 7 });
+  }
+
+  // Month labels: show month name when first day of month appears
+  const monthLabels: { col: number; label: string }[] = [];
+  const seen = new Set<string>();
+  cells.forEach(c => {
+    const d = new Date(c.date);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    if (d.getDate() <= 7 && !seen.has(key)) {
+      seen.add(key);
+      monthLabels.push({ col: c.col, label: d.toLocaleDateString('en', { month: 'short' }) });
+    }
+  });
+
+  const gridW = WEEKS * (CELL + GAP) - GAP;
+  const svgW = DAY_LABEL_W + gridW;
+  const svgH = MONTH_LABEL_H + 7 * (CELL + GAP) - GAP;
+
+  const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.12em' }}>
+        {total} tasks completed in the last {WEEKS} weeks
+      </div>
+      <svg width={svgW} height={svgH} style={{ display: 'block', overflow: 'visible' }}>
+        {/* Month labels */}
+        {monthLabels.map((m, i) => (
+          <text key={i} x={DAY_LABEL_W + m.col * (CELL + GAP)} y={12}
+            fontSize={11} fontFamily="var(--font-mono)" fill="var(--text-muted)">
+            {m.label}
+          </text>
+        ))}
+        {/* Day labels: Mon, Wed, Fri */}
+        {[1, 3, 5].map(row => (
+          <text key={row} x={0} y={MONTH_LABEL_H + row * (CELL + GAP) + CELL - 2}
+            fontSize={10} fontFamily="var(--font-mono)" fill="var(--text-muted)">
+            {dayNames[row]}
+          </text>
+        ))}
+        {/* Cells */}
+        {cells.map((c, i) => {
+          const x = DAY_LABEL_W + c.col * (CELL + GAP);
+          const y = MONTH_LABEL_H + c.row * (CELL + GAP);
+          const intensity = c.count === 0 ? 0 : Math.max(0.3, c.count / Math.max(maxCount, 1));
+          const fill = c.count === 0
+            ? 'rgba(91,79,255,0.08)'
+            : `rgba(91,79,255,${(0.35 + intensity * 0.6).toFixed(2)})`;
+          return (
+            <rect key={i} x={x} y={y} width={CELL} height={CELL} rx={2} fill={fill}>
+              <title>{c.date}: {c.count} task{c.count !== 1 ? 's' : ''} completed</title>
+            </rect>
+          );
+        })}
+      </svg>
+      {/* Legend */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>Less</span>
+        {[0.08, 0.35, 0.55, 0.72, 0.95].map((op, i) => (
+          <svg key={i} width={CELL} height={CELL}>
+            <rect width={CELL} height={CELL} rx={2} fill={`rgba(91,79,255,${op})`} />
+          </svg>
+        ))}
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>More</span>
+      </div>
+    </div>
+  );
+};
+
+// Mini sparkline: completed tasks per week over last 8 weeks
+const Sparkline: React.FC<{ tasks: { updatedDate: string; status: string }[]; hue: number }> = ({ tasks, hue }) => {
+  const WEEKS = 8, W = 80, H = 38;
+  const now = new Date();
+  const buckets = Array.from({ length: WEEKS }, (_, i) => {
+    const from = new Date(now); from.setDate(now.getDate() - (WEEKS - i) * 7);
+    const to   = new Date(now); to.setDate(now.getDate() - (WEEKS - i - 1) * 7);
+    return tasks.filter(t => {
+      if (!t.updatedDate || t.updatedDate === '-') return false;
+      const d = new Date(t.updatedDate);
+      return !isNaN(d.getTime()) && d >= from && d < to && isTaskDone(t.status);
+    }).length;
+  });
+
+  const max = Math.max(...buckets, 1);
+  const pts = buckets.map((v, i) => {
+    const x = (i / (WEEKS - 1)) * W;
+    const y = H - (v / max) * H * 0.85 - 2;
+    return `${x},${y}`;
+  }).join(' ');
+
+  const color = `hsl(${hue}, 65%, 52%)`;
+  const fill  = `hsl(${hue}, 65%, 52%)`;
+
+  return (
+    <svg width={W} height={H} style={{ display: 'block', overflow: 'visible' }}>
+      {/* Area fill */}
+      <polyline
+        points={`0,${H} ${pts} ${W},${H}`}
+        fill={`hsla(${hue}, 65%, 70%, 0.18)`}
+        stroke="none"
+      />
+      {/* Line */}
+      <polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+      {/* Last dot */}
+      {buckets.length > 0 && (() => {
+        const last = pts.split(' ').pop()!.split(',');
+        return <circle cx={last[0]} cy={last[1]} r={2.5} fill={fill} />;
+      })()}
+    </svg>
+  );
+};
+
 const RingProgress: React.FC<{ pct: number; hue: number }> = ({ pct, hue }) => {
-  const r = 24, cx = 30, cy = 30;
+  const S = 120, r = 48, cx = 60, cy = 60; // 2× internal, scaled down with CSS
   const circ = 2 * Math.PI * r;
   const dash = (pct / 100) * circ;
   const color = `hsl(${hue}, 65%, 52%)`;
   return (
-    <svg width={60} height={60} style={{ flexShrink: 0 }}>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={`hsl(${hue}, 35%, 92%)`} strokeWidth={5} />
+    <svg
+      width={S} height={S}
+      viewBox={`0 0 ${S} ${S}`}
+      style={{ flexShrink: 0, width: 60, height: 60 }}
+    >
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={`hsl(${hue}, 35%, 92%)`} strokeWidth={10} />
       <circle
         cx={cx} cy={cy} r={r} fill="none"
-        stroke={color} strokeWidth={5}
+        stroke={color} strokeWidth={10}
         strokeDasharray={`${dash} ${circ}`}
         strokeLinecap="round"
         transform={`rotate(-90 ${cx} ${cy})`}
@@ -46,6 +178,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) =
   const projects = useMemo(() => parseAllProjects(root), [root]);
   const [sortKey, setSortKey] = useState<SortKey>('progress-desc');
   const [filterType, setFilterType] = useState<string>('all');
+  const [query, setQuery] = useState('');
+  const [showCompleted, setShowCompleted] = useState(false);
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef({ down: false, startX: 0, scrollLeft: 0 });
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    const el = overviewRef.current; if (!el) return;
+    dragRef.current = { down: true, startX: e.pageX - el.offsetLeft, scrollLeft: el.scrollLeft };
+  };
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (!dragRef.current.down || !overviewRef.current) return;
+    e.preventDefault();
+    overviewRef.current.scrollLeft = dragRef.current.scrollLeft - (e.pageX - overviewRef.current.offsetLeft - dragRef.current.startX);
+  };
+  const onMouseUp = () => { dragRef.current.down = false; };
 
   const types = useMemo(() => {
     const set = new Set(projects.map(p => p.type).filter(Boolean));
@@ -53,12 +200,23 @@ export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) =
   }, [projects]);
 
   const visibleProjects = useMemo(() => {
-    let list = filterType === 'all' ? projects : projects.filter(p => p.type === filterType);
+    const q = query.trim().toLowerCase();
+    let list = projects.filter(p => {
+      if (!showCompleted && p.progress === 100) return false;
+      if (filterType !== 'all' && p.type !== filterType) return false;
+      if (!q) return true;
+      return (
+        p.projectName.toLowerCase().includes(q) ||
+        p.owner.toLowerCase().includes(q) ||
+        p.type.toLowerCase().includes(q) ||
+        p.nextSteps.some(s => s.toLowerCase().includes(q))
+      );
+    });
     if (sortKey === 'progress-desc') list = [...list].sort((a, b) => b.progress - a.progress);
     else if (sortKey === 'progress-asc') list = [...list].sort((a, b) => a.progress - b.progress);
     else if (sortKey === 'name') list = [...list].sort((a, b) => a.projectName.localeCompare(b.projectName));
     return list;
-  }, [projects, sortKey, filterType]);
+  }, [projects, sortKey, filterType, query, showCompleted]);
 
   const upcomingMilestones = useMemo(() => {
     const all: { project: string; name: string; date: string }[] = [];
@@ -70,19 +228,51 @@ export const Dashboard: React.FC<DashboardProps> = ({ root, onSelectProject }) =
     return all.sort((a, b) => a.date.localeCompare(b.date));
   }, [projects]);
 
-const recentActivity = useMemo(() => {
-    const items: { project: string; fileId: string; name: string; owner: string; status: string; updatedDate: string }[] = [];
+  const recentActivity = useMemo(() => {
+    const items: { project: string; fileId: string; name: string; status: string; updatedDate: string }[] = [];
     projects.forEach(p =>
       p.tasks.forEach(t => {
-        if (t.updatedDate && t.updatedDate !== '-' && isTaskDone(t.status)) {
-          items.push({ project: p.projectName, fileId: p.fileId, name: t.name, owner: t.owner, status: t.status, updatedDate: t.updatedDate });
-        }
+        if (t.updatedDate && t.updatedDate !== '-' && isTaskDone(t.status))
+          items.push({ project: p.projectName, fileId: p.fileId, name: t.name, status: t.status, updatedDate: t.updatedDate });
       })
     );
     return items.sort((a, b) => b.updatedDate.localeCompare(a.updatedDate));
   }, [projects]);
 
-  return (
+  const stats = useMemo(() => {
+    const totalTasks = projects.reduce((s, p) => s + p.tasks.length, 0);
+    const doneTasks  = projects.reduce((s, p) => s + p.tasks.filter(t => isTaskDone(t.status)).length, 0);
+    const inProgress = projects.reduce((s, p) => s + p.tasks.filter(t => {
+      const st = t.status.toLowerCase();
+      return !isTaskDone(t.status) && (st.includes('progress') || st.includes('进行'));
+    }).length, 0);
+    const pendingMilestones = projects.reduce((s, p) => s + p.milestones.filter(m => !isTaskDone(m.status)).length, 0);
+    const avgProgress = projects.length === 0 ? 0 : Math.round(projects.reduce((s, p) => s + p.progress, 0) / projects.length);
+    return { totalTasks, doneTasks, inProgress, pendingMilestones, avgProgress };
+  }, [projects]);
+
+  const activityData = useMemo(() => {
+    const counts = new Map<string, number>();
+    let max = 0;
+    projects.forEach(p =>
+      p.tasks.forEach(t => {
+        if (t.updatedDate && t.updatedDate !== '-' && isTaskDone(t.status)) {
+          // normalize date: try to parse YYYY-MM-DD or similar
+          const raw = t.updatedDate.trim();
+          const d = new Date(raw);
+          if (!isNaN(d.getTime())) {
+            const key = d.toISOString().slice(0, 10);
+            const n = (counts.get(key) ?? 0) + 1;
+            counts.set(key, n);
+            if (n > max) max = n;
+          }
+        }
+      })
+    );
+    return { counts, max };
+  }, [projects]);
+
+return (
     <div className="dashboard">
 
       {/* Header */}
@@ -91,72 +281,127 @@ const recentActivity = useMemo(() => {
           <div className="dashboard-eyebrow">Research Portfolio</div>
           <div className="dashboard-title display">Project Archive</div>
         </div>
-        <div className="dashboard-meta mono">
-          <div>{projects.length} active projects</div>
-          <div style={{ color: 'var(--text-faint)', marginTop: 4 }}>
-            {new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}
-          </div>
-        </div>
-      </div>
-
-      {/* Overview bar */}
-      <div className="overview-bar fade-up stagger-1">
-        {projects.map((p, i) => (
-          <div
-            key={p.fileId}
-            className="overview-segment"
-            style={{ '--hue': `${(i * 67) % 360}deg` } as React.CSSProperties}
-            onClick={() => onSelectProject(p.fileId)}
-          >
-            <div className="overview-segment-body">
-              <RingProgress pct={p.progress} hue={(i * 67) % 360} />
-              <div className="overview-segment-info">
-                <div className="overview-segment-name">{p.projectName}</div>
-                <div className="overview-segment-type">{p.type || 'Project'}</div>
-                <div className="overview-segment-pct" style={{ color: `hsl(${(i * 67) % 360}, 60%, 48%)` }}>{p.progress}%</div>
-              </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+          <div className="dashboard-meta mono">
+            <div>{projects.length} active projects</div>
+            <div style={{ color: 'var(--text-faint)', marginTop: 4 }}>
+              {new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Sort / Filter bar — full width above grid */}
-      <div className="filter-bar fade-up stagger-1">
-        <span className="filter-label">排序</span>
-        <div className="filter-group">
-          {(['progress-desc', 'progress-asc', 'name'] as SortKey[]).map(k => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              className="search-input"
+              type="text"
+              placeholder="搜索项目…"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
             <button
-              key={k}
-              className={`filter-btn${sortKey === k ? ' active' : ''}`}
-              onClick={() => setSortKey(k)}
+              className={`filter-btn${showCompleted ? ' active' : ''}`}
+              onClick={() => setShowCompleted(v => !v)}
+              title={showCompleted ? '隐藏已完成项目' : '显示已完成项目'}
             >
-              {k === 'progress-desc' ? '进度 ↓' : k === 'progress-asc' ? '进度 ↑' : '名称'}
+              {showCompleted ? '已完成 ✓' : '已完成'}
             </button>
-          ))}
-        </div>
-        {types.length > 2 && (
-          <>
             <div className="filter-divider" />
-            <span className="filter-label">类型</span>
             <div className="filter-group">
-              {types.map(t => (
-                <button
-                  key={t}
-                  className={`filter-btn${filterType === t ? ' active' : ''}`}
-                  onClick={() => setFilterType(t)}
-                >
-                  {t === 'all' ? '全部' : t}
+              {(['progress-desc', 'progress-asc', 'name'] as SortKey[]).map(k => (
+                <button key={k} className={`filter-btn${sortKey === k ? ' active' : ''}`} onClick={() => setSortKey(k)}>
+                  {k === 'progress-desc' ? '进度 ↓' : k === 'progress-asc' ? '进度 ↑' : '名称'}
                 </button>
               ))}
             </div>
-          </>
-        )}
+            {types.length > 2 && (
+              <>
+                <div className="filter-divider" />
+                <div className="filter-group">
+                  {types.map(t => (
+                    <button key={t} className={`filter-btn${filterType === t ? ' active' : ''}`} onClick={() => setFilterType(t)}>
+                      {t === 'all' ? '全部' : t}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats + Overview combined row */}
+      <div className="stats-overview-row fade-up stagger-1">
+        <div className="stats-bar">
+          <ActivityHeatmap counts={activityData.counts} maxCount={activityData.max} total={stats.doneTasks} />
+        </div>
+        <div className="overview-bar-wrap">
+        <div
+          className="overview-bar"
+          ref={overviewRef}
+          onMouseDown={onMouseDown}
+          onMouseMove={onMouseMove}
+          onMouseUp={onMouseUp}
+          onMouseLeave={onMouseUp}
+        >
+        {[...projects].sort((a, b) => {
+          const da = a.milestones.filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD').sort((x,y) => x.date.localeCompare(y.date))[0]?.date ?? 'zzz';
+          const db = b.milestones.filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD').sort((x,y) => x.date.localeCompare(y.date))[0]?.date ?? 'zzz';
+          return da.localeCompare(db);
+        }).map((p, i) => {
+          const hue = (projects.indexOf(p) * 67) % 360;
+          return (
+            <div
+              key={p.fileId}
+              className="overview-segment"
+              style={{ '--hue': `${hue}deg` } as React.CSSProperties}
+              onClick={() => onSelectProject(p.fileId)}
+            >
+              <div className="overview-segment-body">
+                <RingProgress pct={p.progress} hue={hue} />
+                <div className="overview-segment-info">
+                  <div className="overview-segment-name">{p.projectName}</div>
+                  <div className="overview-segment-type">{p.type || 'Project'}</div>
+                  <div className="overview-segment-pct" style={{ color: `hsl(${hue}, 60%, 48%)` }}>{p.progress}%</div>
+                </div>
+              </div>
+
+              {/* Middle: next DDL + task count */}
+              <div className="overview-segment-mid">
+                {(() => {
+                  const next = p.milestones
+                    .filter(m => !isTaskDone(m.status) && m.date && m.date !== 'TBD')
+                    .sort((a, b) => a.date.localeCompare(b.date))[0];
+                  return (
+                    <>
+                      {next ? (
+                        <div className="overview-ddl">
+                          <span className="overview-ddl-icon">⏱</span>
+                          <span className="overview-ddl-date mono">{next.date}</span>
+                        </div>
+                      ) : (
+                        <div className="overview-ddl overview-ddl--none mono">No DDL</div>
+                      )}
+                      {p.owner && (
+                        <div className="overview-pi">
+                          <span className="overview-pi-label mono">PI</span>
+                          <span className="overview-pi-name">{p.owner}</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <Sparkline tasks={p.tasks} hue={hue} />
+            </div>
+          );
+        })}
+        </div>
+        </div>
       </div>
 
       {/* Main grid */}
-      <div className="main-grid">
+      <div className="main-grid fade-up stagger-3">
 
-        {/* Left: Project cards */}
+        {/* Left: project cards */}
         <div>
           {visibleProjects.map((project, i) => (
             <div
@@ -170,20 +415,14 @@ const recentActivity = useMemo(() => {
               </div>
               <div className="project-name display">{project.projectName}</div>
               <div className="project-owner mono">
-                <span style={{ color: 'var(--text-faint)' }}>PI</span>
-                {'  '}{project.owner}
+                <span style={{ color: 'var(--text-faint)' }}>PI</span>{'  '}{project.owner}
               </div>
               <div className="progress-track">
                 <div className="progress-fill" style={{ '--fill': `${project.progress}%` } as React.CSSProperties} />
               </div>
               <div className="progress-label mono">
                 <span>Progress</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ color: project.progress > 60 ? 'var(--ok)' : 'var(--text-muted)' }}>
-                    {project.progress}%
-                  </span>
-                  <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 700 }}>打开 →</span>
-                </span>
+                <span style={{ color: project.progress > 60 ? 'var(--ok)' : 'var(--text-muted)' }}>{project.progress}%</span>
               </div>
               {project.nextSteps.length > 0 && (
                 <div className="next-steps">
@@ -199,19 +438,23 @@ const recentActivity = useMemo(() => {
         {/* Right panel */}
         <div className="right-panel">
 
-          {/* Milestones */}
+          {/* Milestones timeline */}
           <div className="panel-box fade-up stagger-2">
             <div className="panel-title mono">Upcoming Milestones</div>
             {upcomingMilestones.length === 0 ? (
               <div className="panel-empty mono">No pending milestones</div>
             ) : (
-              <div className="milestone-list">
+              <div className="timeline">
                 {upcomingMilestones.map((m, i) => (
-                  <div key={i} className="milestone-item">
-                    <div className="milestone-date mono">{m.date}</div>
-                    <div>
-                      <div className="milestone-name">{m.name}</div>
-                      <div className="milestone-project mono">{m.project}</div>
+                  <div key={i} className="timeline-item">
+                    <div className="timeline-spine">
+                      <div className="timeline-dot" />
+                      {i < upcomingMilestones.length - 1 && <div className="timeline-line" />}
+                    </div>
+                    <div className="timeline-content">
+                      <div className="timeline-date mono">{m.date}</div>
+                      <div className="timeline-name">{m.name}</div>
+                      <div className="timeline-project mono">{m.project}</div>
                     </div>
                   </div>
                 ))}
@@ -227,12 +470,7 @@ const recentActivity = useMemo(() => {
             ) : (
               <div className="activity-scroll">
                 {recentActivity.map((item, i) => (
-                  <div
-                    key={i}
-                    className="activity-item"
-                    onClick={() => onSelectProject(item.fileId)}
-                    title={`打开 ${item.project}`}
-                  >
+                  <div key={i} className="activity-item" onClick={() => onSelectProject(item.fileId)} title={`打开 ${item.project}`}>
                     <div style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: STATUS_COLOR[statusKey(item.status)] }} />
                     <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {item.name}

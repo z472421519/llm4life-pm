@@ -5,7 +5,7 @@ import { Dashboard } from './components/Dashboard';
 import { fileSystemData as mockData } from './services/mockData';
 import { openDirectory, restoreLastDirectory } from './services/fileSystemService';
 import { FileNode, FileType } from './types';
-import { LayoutDashboard, FolderOpen, X } from 'lucide-react';
+import { LayoutDashboard, FolderOpen, Sun, Moon, X } from 'lucide-react';
 
 const findNode = (node: FileNode, id: string): FileNode | null => {
   if (node.id === id) return node;
@@ -22,6 +22,12 @@ const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<'dashboard' | 'file'>('dashboard');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('theme', dark ? 'dark' : 'light');
+  }, [dark]);
 
   // Auto-restore last opened directory on startup
   useEffect(() => {
@@ -82,6 +88,13 @@ const App: React.FC = () => {
             title="Open Directory"
           >
             <FolderOpen size={15} />
+          </button>
+          <button
+            onClick={() => setDark(d => !d)}
+            className="nav-btn"
+            title={dark ? 'Light mode' : 'Dark mode'}
+          >
+            {dark ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
 
