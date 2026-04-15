@@ -387,6 +387,20 @@ return (
                           <span className="overview-pi-name">{p.owner}</span>
                         </div>
                       )}
+                      {p.researchPhase && (
+                        <div className="mono" style={{ fontSize: 10, color: 'rgba(91,79,255,0.8)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 110 }}>
+                          {p.researchPhase}
+                        </div>
+                      )}
+                      {p.openQuestions && p.openQuestions.length > 0 && (() => {
+                        const resolved = p.openQuestions.filter(q => q.resolved).length;
+                        const total = p.openQuestions.length;
+                        return (
+                          <div className="mono" style={{ fontSize: 10, color: 'var(--text-faint)', marginTop: 1 }}>
+                            Q {resolved}/{total}
+                          </div>
+                        );
+                      })()}
                     </>
                   );
                 })()}
@@ -413,12 +427,34 @@ return (
             >
               <div className="project-card-top">
                 <div className="project-code mono">PROJ-{String(i + 1).padStart(3, '0')}</div>
-                <span className="tag">{project.type}</span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {project.type && <span className="tag">{project.type}</span>}
+                  {project.researchPhase && (
+                    <span className="tag" style={{ background: 'rgba(91,79,255,0.12)', color: 'var(--accent)', borderColor: 'rgba(91,79,255,0.25)' }}>
+                      {project.researchPhase}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="project-name display">{project.projectName}</div>
+              {project.goal && (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4, lineHeight: 1.4 }}>
+                  {project.goal}
+                </div>
+              )}
               <div className="project-owner mono">
                 <span style={{ color: 'var(--text-faint)' }}>PI</span>{'  '}{project.owner}
+                {project.collaborators && (
+                  <span style={{ marginLeft: 10, color: 'var(--text-faint)' }}>
+                    · {project.collaborators}
+                  </span>
+                )}
               </div>
+              {project.timeline && (
+                <div className="mono" style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>
+                  {project.timeline}
+                </div>
+              )}
               <div className="progress-track">
                 <div className="progress-fill" style={{ '--fill': `${project.progress}%` } as React.CSSProperties} />
               </div>
@@ -426,6 +462,31 @@ return (
                 <span>Progress</span>
                 <span style={{ color: project.progress > 60 ? 'var(--ok)' : 'var(--text-muted)' }}>{project.progress}%</span>
               </div>
+              {project.openQuestions && project.openQuestions.length > 0 && (() => {
+                const resolved = project.openQuestions.filter(q => q.resolved).length;
+                const total = project.openQuestions.length;
+                const pct = Math.round((resolved / total) * 100);
+                return (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <div style={{ flex: 1, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', borderRadius: 2, background: 'rgba(91,79,255,0.6)', transition: 'width 1s ease' }} />
+                    </div>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>
+                      {resolved}/{total} Q solved
+                    </span>
+                  </div>
+                );
+              })()}
+              {project.keyFindings && project.keyFindings.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  {project.keyFindings.slice(0, 2).map((f, j) => (
+                    <div key={j} style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'flex-start', marginBottom: 3 }}>
+                      <span style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 1 }}>★</span>
+                      <span>{f}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {project.nextSteps.length > 0 && (
                 <div className="next-steps">
                   {project.nextSteps.map((step, j) => (
