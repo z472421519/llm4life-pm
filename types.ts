@@ -37,6 +37,11 @@ export interface ProjectTask {
   updatedDate: string; // 最近更新日期
 }
 
+export interface OpenQuestion {
+  text: string;
+  resolved: boolean;
+}
+
 export interface ProjectData {
   fileId: string;
   fileName: string;
@@ -47,6 +52,13 @@ export interface ProjectData {
   milestones: ProjectMilestone[];
   tasks: ProjectTask[];
   nextSteps: string[];
+  // Optional enriched fields
+  timeline?: string;         // 项目周期
+  goal?: string;             // 最终目标
+  collaborators?: string;    // 主要协作人
+  researchPhase?: string;    // 研究阶段 (research-workflow)
+  openQuestions?: OpenQuestion[]; // 问题追踪 (research-workflow)
+  keyFindings?: string[];    // 关键发现 (research-workflow)
 }
 
 export interface DependencyNode {

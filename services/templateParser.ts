@@ -1,5 +1,5 @@
 
-import { FileNode, FileType, ProjectData, ProjectMilestone, ProjectTask } from "../types";
+import { FileNode, FileType, OpenQuestion, ProjectData, ProjectMilestone, ProjectTask } from "../types";
 
 export const isTaskDone = (status: string) => {
     const s = status.toLowerCase();
@@ -100,7 +100,47 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
     const completedTasks = tasks.filter(t => isTaskDone(t.status)).length;
     const progress       = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
 
-    return { fileId: file.id, fileName: file.name, projectName, owner, type, progress, milestones, tasks, nextSteps };
+    // 5. Optional enriched fields
+    const timeline      = extractTableValue(c, '项目周期') || extractTableValue(c, 'Timeline');
+    const goal          = extractTableValue(c, '最终目标') || extractTableValue(c, 'Goal');
+    const collaborators = extractTableValue(c, '主要协作人') || extractTableValue(c, 'Collaborators');
+
+    // 6. Research phase — matches "研究阶段" or "当前阶段" or "Current Phase"
+    const researchPhase = extractTableValue(c, '研究阶段')
+                       || extractTableValue(c, '当前阶段')
+                       || extractTableValue(c, 'Current Phase');
+
+    // 7. Open questions section — matches "### 问题追踪" / "### Open Questions"
+    const openQuestions: OpenQuestion[] = [];
+    const questionsSection = extractSection(c, /问题追踪|open\s*questions?/i);
+    for (const line of questionsSection.split('\n')) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('-') && trimmed.length > 1) {
+            const text = trimmed.slice(1).trim();
+            openQuestions.push({ text: text.replace(/^✓\s*/, ''), resolved: text.startsWith('✓') });
+        }
+    }
+
+    // 8. Key findings section — matches "### 关键发现" / "### Key Findings"
+    const keyFindings: string[] = [];
+    const findingsSection = extractSection(c, /关键发现|key\s*findings?/i);
+    for (const line of findingsSection.split('\n')) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('-') && trimmed.length > 1) {
+            keyFindings.push(trimmed.slice(1).trim());
+        }
+    }
+
+    return {
+        fileId: file.id, fileName: file.name, projectName, owner, type, progress,
+        milestones, tasks, nextSteps,
+        ...(timeline      && timeline      !== 'N/A' && { timeline }),
+        ...(goal          && goal          !== 'N/A' && { goal }),
+        ...(collaborators && collaborators !== 'N/A' && { collaborators }),
+        ...(researchPhase && researchPhase !== 'N/A' && { researchPhase }),
+        ...(openQuestions.length  > 0 && { openQuestions }),
+        ...(keyFindings.length    > 0 && { keyFindings }),
+    };
 };
 
 export const parseAllProjects = (root: FileNode): ProjectData[] => {
