@@ -535,8 +535,9 @@ return (
                 {recentActivity.map((item, i) => (
                   <div key={i} className="activity-item" onClick={() => onSelectProject(item.fileId)} title={`打开 ${item.project}`}>
                     <div style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: STATUS_COLOR[statusKey(item.status)] }} />
-                    <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.name}
+                    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-faint)', marginRight: 6 }}>{item.project}</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)' }}>{item.name}</span>
                     </div>
                     <div style={{ flexShrink: 0, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-faint)' }}>
                       {item.updatedDate}
