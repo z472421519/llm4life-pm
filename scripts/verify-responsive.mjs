@@ -36,6 +36,21 @@ try {
     await page.locator('.todo-collapsed-summary').waitFor();
     await page.locator('.collapse-btn').click();
     await page.locator('.todo-list').waitFor();
+
+    if (await page.locator('.archived-tag').count()) {
+      throw new Error(`${viewport.name}: archived project is visible in the active project list`);
+    }
+    const closedToggle = page.locator('.quiet-toggle');
+    await closedToggle.click();
+    const archivedCards = page.locator('.project-card:has(.archived-tag)');
+    for (let index = 0; index < await archivedCards.count(); index += 1) {
+      const projectName = (await archivedCards.nth(index).locator('h3').textContent())?.trim();
+      if (projectName && await page.locator('.todo-row', { hasText: projectName }).count()) {
+        throw new Error(`${viewport.name}: archived project ${projectName} is still present in Todo`);
+      }
+    }
+    await closedToggle.click();
+
     await page.screenshot({
       path: path.join(tmpdir(), `project-dashboard-${viewport.name}.png`),
       fullPage: true,

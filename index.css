@@ -243,6 +243,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .status-done { color: var(--ok); background: var(--ok-soft); }
 .status-progress { color: var(--accent); background: var(--accent-soft); }
 .status-pending { color: var(--warn); background: var(--warn-soft); }
+.status-archived { color: var(--text-muted); background: var(--surface-2); }
 
 .dashboard-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; }
 .projects-section, .milestone-section { min-width: 0; }
@@ -279,6 +280,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .project-card h3 { margin: 0; font-size: 18px; }
 .project-card p { margin: 9px 0; color: var(--text-muted); line-height: 1.5; }
 .tag { padding: 3px 7px; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.archived-tag { background: var(--surface-2); }
 .project-card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-muted); font-size: 12px; }
 .progress-block { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; }
 .progress-block strong { font-size: 23px; }

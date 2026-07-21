@@ -42,6 +42,9 @@ export interface ProjectData {
   projectNumber?: string; // Existing human-facing project number
   versionBaseline?: string; // Source repository branch/commit used for the record
   versionCheckedAt?: string; // Date the record was checked against its source
+  projectStatus?: string; // Active, Paused, Archived, or another lifecycle state
+  archiveDate?: string;
+  archiveReason?: string;
   projectName: string;
   owner: string;
   type: string;

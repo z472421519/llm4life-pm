@@ -69,6 +69,9 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
     const projectNumber = firstTableValue(c, ['项目编号', 'Project Number']);
     const versionBaseline = firstTableValue(c, ['版本基线', 'Version Baseline']);
     const versionCheckedAt = firstTableValue(c, ['版本核对日期', 'Version Checked']);
+    const projectStatus = firstTableValue(c, ['项目状态', 'Project Status']);
+    const archiveDate = firstTableValue(c, ['归档日期', 'Archive Date']);
+    const archiveReason = firstTableValue(c, ['归档原因', 'Archive Reason']);
     const owner = firstTableValue(c, ['项目 PI / 负责人', 'Owner', 'PI']);
     const type = firstTableValue(c, ['项目类型', 'Type']);
 
@@ -146,6 +149,9 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
         ...(projectNumber && { projectNumber }),
         ...(versionBaseline && { versionBaseline }),
         ...(versionCheckedAt && { versionCheckedAt }),
+        ...(projectStatus && { projectStatus }),
+        ...(archiveDate && { archiveDate }),
+        ...(archiveReason && { archiveReason }),
         ...(timeline      && { timeline }),
         ...(goal          && { goal }),
         ...(collaborators && { collaborators }),

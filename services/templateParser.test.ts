@@ -14,6 +14,9 @@ const markdown = `
 | 项目编号 | Purdue-ztt-99 |
 | 版本基线 | main@abc1234 |
 | 版本核对日期 | 2026-07-21 |
+| 项目状态 | Archived |
+| 归档日期 | 2026-07-21 |
+| 归档原因 | Work stopped |
 | 项目类型 | Research |
 | 项目 PI / 负责人 | Ted |
 | 项目周期 | 2026 |
@@ -53,6 +56,9 @@ describe('parseProjectTemplate', () => {
       projectNumber: 'Purdue-ztt-99',
       versionBaseline: 'main@abc1234',
       versionCheckedAt: '2026-07-21',
+      projectStatus: 'Archived',
+      archiveDate: '2026-07-21',
+      archiveReason: 'Work stopped',
       owner: 'Ted',
       progress: 50,
       nextSteps: ['Test on iPad'],

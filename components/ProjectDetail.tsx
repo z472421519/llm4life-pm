@@ -13,6 +13,7 @@ interface ProjectDetailProps {
 const statusClass = (status: string) => {
   if (isTaskDone(status)) return 'done';
   const value = status.toLowerCase();
+  if (value.includes('archived') || value.includes('归档')) return 'archived';
   return value.includes('progress') || value.includes('进行') ? 'progress' : 'pending';
 };
 
@@ -47,6 +48,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
               <div><span>项目 ID</span><strong>{project.projectCode || project.id}</strong></div>
               <div><span>版本基线</span><strong>{project.versionBaseline || '未记录'}</strong></div>
               <div><span>版本核对日期</span><strong>{project.versionCheckedAt || '未核对'}</strong></div>
+              <div><span>项目状态</span><strong>{project.projectStatus || 'Active'}</strong></div>
+              <div><span>归档日期</span><strong>{project.archiveDate || '—'}</strong></div>
               <div><span>负责人</span><strong>{project.owner || '—'}</strong></div>
               <div><span>类型</span><strong>{project.type || '—'}</strong></div>
               <div><span>研究阶段</span><strong>{project.researchPhase || '—'}</strong></div>
@@ -56,6 +59,13 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                 <div className="progress-track"><i style={{ width: `${project.progress}%` }} /></div>
               </div>
             </section>
+
+            {project.archiveReason && (
+              <section className="detail-section archive-section">
+                <h2>归档说明</h2>
+                <p>{project.archiveReason}</p>
+              </section>
+            )}
 
             {project.goal && (
               <section className="detail-section goal-section">

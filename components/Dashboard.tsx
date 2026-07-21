@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, CheckCircle2, ChevronDown, ChevronUp, CircleDot, Search } from 'lucide-react';
-import { buildTodos, dueTime, statusKind, TodoItem } from '../services/projectSelectors';
+import { buildTodos, dueTime, isProjectInactive, statusKind, TodoItem } from '../services/projectSelectors';
 import { isTaskDone } from '../services/templateParser';
 import { ProjectSnapshot } from '../types';
 
@@ -39,6 +39,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const allTodos = useMemo<TodoItem[]>(() => buildTodos(projects), [projects]);
+  const activeProjects = useMemo(() => projects.filter(project => !isProjectInactive(project)), [projects]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const visibleTodos = useMemo(() => allTodos.filter(todo => {
@@ -52,9 +53,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const visibleProjects = useMemo(() => {
     let result = projects.filter(project => {
-      if (!showCompleted && project.progress === 100) return false;
+      if (!showCompleted && (project.progress === 100 || isProjectInactive(project))) return false;
       if (!normalizedQuery) return true;
-      return [project.projectName, project.owner, project.type, project.goal || '']
+      return [project.projectName, project.owner, project.type, project.goal || '', project.projectStatus || '']
         .some(value => value.toLowerCase().includes(normalizedQuery));
     });
 
@@ -65,20 +66,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
   }, [normalizedQuery, projectSort, projects, showCompleted]);
 
   const summary = useMemo(() => {
-    const tasks = projects.flatMap(project => project.tasks);
+    const tasks = activeProjects.flatMap(project => project.tasks);
     return {
       totalTasks: tasks.length,
       doneTasks: tasks.filter(task => isTaskDone(task.status)).length,
       inProgress: tasks.filter(task => statusKind(task.status) === 'progress').length,
-      milestones: projects.flatMap(project => project.milestones).filter(item => !isTaskDone(item.status)).length,
+      milestones: activeProjects.flatMap(project => project.milestones).filter(item => !isTaskDone(item.status)).length,
     };
-  }, [projects]);
+  }, [activeProjects]);
 
-  const upcomingMilestones = useMemo(() => projects.flatMap(project => (
+  const upcomingMilestones = useMemo(() => activeProjects.flatMap(project => (
     project.milestones
       .filter(milestone => !isTaskDone(milestone.status))
       .map(milestone => ({ ...milestone, projectId: project.id, projectName: project.projectName }))
-  )).sort((a, b) => dueTime(a.date) - dueTime(b.date)).slice(0, 8), [projects]);
+  )).sort((a, b) => dueTime(a.date) - dueTime(b.date)).slice(0, 8), [activeProjects]);
 
   return (
     <div className="dashboard">
@@ -102,7 +103,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </header>
 
       <section className="summary-strip" aria-label="工作区统计">
-        <div className="summary-item"><span>项目</span><strong>{projects.length}</strong></div>
+        <div className="summary-item"><span>活跃项目</span><strong>{activeProjects.length}</strong></div>
         <div className="summary-item"><span>未完成任务</span><strong>{allTodos.length}</strong></div>
         <div className="summary-item"><span>进行中</span><strong>{summary.inProgress}</strong></div>
         <div className="summary-item"><span>已完成</span><strong>{summary.doneTasks}/{summary.totalTasks}</strong></div>
@@ -170,7 +171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
             <div className="project-controls">
               <button className={`quiet-toggle${showCompleted ? ' active' : ''}`} onClick={() => setShowCompleted(value => !value)}>
-                <CheckCircle2 size={16} />已完成
+                <CheckCircle2 size={16} />已结束
               </button>
               <select value={projectSort} onChange={event => setProjectSort(event.target.value as ProjectSort)} aria-label="项目排序">
                 <option value="progress-asc">进度从低到高</option>
@@ -186,7 +187,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div className="project-card-main">
                   <div className="project-card-title-row">
                     <h3>{project.projectName}</h3>
-                    {project.type && <span className="tag">{project.type}</span>}
+                    <span className={`tag${isProjectInactive(project) ? ' archived-tag' : ''}`}>
+                      {isProjectInactive(project) ? project.projectStatus : project.type || 'Project'}
+                    </span>
                   </div>
                   {project.goal && <p>{project.goal}</p>}
                   <div className="project-card-meta">
