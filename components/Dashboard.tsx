@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronUp, CircleDot, Search } from 'lucide-react';
-import { buildTodos, dueTime, isProjectInactive, statusKind, TodoItem } from '../services/projectSelectors';
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronsDown, ChevronsUp, ChevronUp, CircleDot, Search } from 'lucide-react';
+import { buildTodos, dueTime, groupTodos, isProjectInactive, statusKind, TodoItem } from '../services/projectSelectors';
 import { isTaskDone } from '../services/templateParser';
 import { ProjectSnapshot } from '../types';
 
@@ -13,6 +13,7 @@ interface DashboardProps {
 
 type TodoFilter = 'all' | 'in-progress' | 'pending';
 type ProjectSort = 'progress-asc' | 'progress-desc' | 'name';
+const TODO_PREVIEW_LIMIT = 3;
 
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
   <span className={`status-badge status-${statusKind(status)}`}>{status || 'Pending'}</span>
@@ -28,6 +29,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [todoFilter, setTodoFilter] = useState<TodoFilter>('all');
   const [projectSort, setProjectSort] = useState<ProjectSort>('progress-asc');
   const [showCompleted, setShowCompleted] = useState(false);
+  const [expandedTodoProjects, setExpandedTodoProjects] = useState<Set<string>>(() => new Set());
   const [todoCollapsed, setTodoCollapsed] = useState(() => localStorage.getItem('todo-collapsed') === 'true');
 
   const toggleTodo = () => {
@@ -50,6 +52,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return [todo.name, todo.projectName, todo.owner, todo.status]
       .some(value => value.toLowerCase().includes(normalizedQuery));
   }), [allTodos, normalizedQuery, todoFilter]);
+  const todoGroups = useMemo(() => groupTodos(visibleTodos), [visibleTodos]);
+  const expandableTodoGroups = todoGroups.filter(group => group.todos.length > TODO_PREVIEW_LIMIT);
+  const allTodoGroupsExpanded = expandableTodoGroups.length > 0
+    && expandableTodoGroups.every(group => expandedTodoProjects.has(group.projectId));
+
+  const toggleTodoProject = (projectId: string) => {
+    setExpandedTodoProjects(current => {
+      const next = new Set(current);
+      if (next.has(projectId)) next.delete(projectId);
+      else next.add(projectId);
+      return next;
+    });
+  };
+
+  const toggleAllTodoProjects = () => {
+    if (allTodoGroupsExpanded) {
+      setExpandedTodoProjects(new Set());
+      return;
+    }
+    setExpandedTodoProjects(current => {
+      const next = new Set(current);
+      expandableTodoGroups.forEach(group => next.add(group.projectId));
+      return next;
+    });
+  };
 
   const visibleProjects = useMemo(() => {
     let result = projects.filter(project => {
@@ -114,7 +141,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="section-heading-row">
           <div>
             <h2>Todo</h2>
-            <p>所有项目中的未完成任务</p>
+            <p>活跃项目中的未完成任务</p>
           </div>
           <div className="todo-heading-actions">
           {!todoCollapsed && <div className="segmented-control" aria-label="Todo 状态筛选">
@@ -132,6 +159,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </button>
             ))}
           </div>}
+          {!todoCollapsed && !normalizedQuery && expandableTodoGroups.length > 0 && (
+            <button className="todo-expand-all" onClick={toggleAllTodoProjects}>
+              {allTodoGroupsExpanded ? <ChevronsUp size={17} /> : <ChevronsDown size={17} />}
+              {allTodoGroupsExpanded ? '全部收起' : '展开全部'}
+            </button>
+          )}
           <button
             className="collapse-btn"
             onClick={toggleTodo}
@@ -144,20 +177,51 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        {!todoCollapsed && <div className="todo-list" id="workspace-todo-list">
-          <div className="todo-list-header" aria-hidden="true">
-            <span>任务</span><span>项目</span><span>负责人</span><span>截止日期</span><span>状态</span>
-          </div>
-          {visibleTodos.map((todo, index) => (
-            <button key={`${todo.projectId}:${todo.name}:${index}`} className="todo-row" onClick={() => onSelectProject(todo.projectId)}>
-              <span className="todo-name"><CircleDot size={16} />{todo.name}</span>
-              <span data-label="项目">{todo.projectName}</span>
-              <span data-label="负责人">{todo.owner || '—'}</span>
-              <span data-label="截止日期" className="mono">{todo.date || '—'}</span>
-              <span data-label="状态"><StatusBadge status={todo.status} /></span>
-            </button>
-          ))}
-          {visibleTodos.length === 0 && <div className="section-empty">没有符合条件的未完成任务</div>}
+        {!todoCollapsed && <div className="todo-project-groups" id="workspace-todo-list">
+          {todoGroups.map(group => {
+            const expanded = Boolean(normalizedQuery) || expandedTodoProjects.has(group.projectId);
+            const displayedTodos = expanded ? group.todos : group.todos.slice(0, TODO_PREVIEW_LIMIT);
+            return (
+              <section
+                className="todo-project-group"
+                key={group.projectId}
+                data-todo-project={group.projectName}
+                data-total={group.todos.length}
+              >
+                <header className="todo-project-header">
+                  <button className="todo-project-link" onClick={() => onSelectProject(group.projectId)}>
+                    <strong>{group.projectName}</strong>
+                  </button>
+                  <span>{displayedTodos.length} / {group.todos.length}</span>
+                  {!normalizedQuery && group.todos.length > TODO_PREVIEW_LIMIT && (
+                    <button
+                      className="todo-group-toggle"
+                      onClick={() => toggleTodoProject(group.projectId)}
+                      aria-expanded={expanded}
+                      title={expanded ? `收起 ${group.projectName} Todo` : `展开 ${group.projectName} Todo`}
+                    >
+                      {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                      {expanded ? '收起' : `展开 ${group.todos.length - TODO_PREVIEW_LIMIT} 项`}
+                    </button>
+                  )}
+                </header>
+                <div className="todo-list">
+                  <div className="todo-list-header" aria-hidden="true">
+                    <span>任务</span><span>负责人</span><span>截止日期</span><span>状态</span>
+                  </div>
+                  {displayedTodos.map((todo, index) => (
+                    <button key={`${todo.name}:${index}`} className="todo-row" onClick={() => onSelectProject(todo.projectId)}>
+                      <span className="todo-name"><CircleDot size={16} />{todo.name}</span>
+                      <span data-label="负责人">{todo.owner || '—'}</span>
+                      <span data-label="截止日期" className="mono">{todo.date || '—'}</span>
+                      <span data-label="状态"><StatusBadge status={todo.status} /></span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+          {todoGroups.length === 0 && <div className="section-empty">没有符合条件的未完成任务</div>}
         </div>}
         {todoCollapsed && <div className="todo-collapsed-summary">{allTodos.length} 项未完成任务</div>}
       </section>

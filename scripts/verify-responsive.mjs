@@ -35,7 +35,43 @@ try {
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.todo-collapsed-summary').waitFor();
     await page.locator('.collapse-btn').click();
-    await page.locator('.todo-list').waitFor();
+    await page.locator('.todo-project-groups').waitFor();
+
+    const todoGroups = page.locator('.todo-project-group');
+    for (let index = 0; index < await todoGroups.count(); index += 1) {
+      const rowCount = await todoGroups.nth(index).locator('.todo-row').count();
+      if (rowCount > 3) throw new Error(`${viewport.name}: collapsed Todo group shows ${rowCount} rows`);
+    }
+    const expandAll = page.locator('.todo-expand-all');
+    if (await expandAll.count()) {
+      await expandAll.click();
+      for (let index = 0; index < await todoGroups.count(); index += 1) {
+        const group = todoGroups.nth(index);
+        const total = Number(await group.getAttribute('data-total'));
+        const rowCount = await group.locator('.todo-row').count();
+        if (rowCount !== total) throw new Error(`${viewport.name}: expanded Todo group shows ${rowCount}/${total} rows`);
+      }
+      await expandAll.click();
+    }
+    const expandableGroup = page.locator('.todo-project-group:has(.todo-group-toggle)').first();
+    if (await expandableGroup.count()) {
+      const total = Number(await expandableGroup.getAttribute('data-total'));
+      await expandableGroup.locator('.todo-group-toggle').click();
+      if (await expandableGroup.locator('.todo-row').count() !== total) {
+        throw new Error(`${viewport.name}: per-project Todo expansion did not show all rows`);
+      }
+      await expandableGroup.locator('.todo-group-toggle').click();
+
+      const projectName = await expandableGroup.getAttribute('data-todo-project');
+      if (projectName) {
+        await page.locator('.search-field input').fill(projectName);
+        const searchedGroup = page.locator('.todo-project-group', { hasText: projectName });
+        if (await searchedGroup.locator('.todo-row').count() !== total) {
+          throw new Error(`${viewport.name}: Todo search did not reveal all matching project rows`);
+        }
+        await page.locator('.search-field input').fill('');
+      }
+    }
 
     if (await page.locator('.archived-tag').count()) {
       throw new Error(`${viewport.name}: archived project is visible in the active project list`);
@@ -45,7 +81,7 @@ try {
     const archivedCards = page.locator('.project-card:has(.archived-tag)');
     for (let index = 0; index < await archivedCards.count(); index += 1) {
       const projectName = (await archivedCards.nth(index).locator('h3').textContent())?.trim();
-      if (projectName && await page.locator('.todo-row', { hasText: projectName }).count()) {
+      if (projectName && await page.locator('.todo-project-group', { hasText: projectName }).count()) {
         throw new Error(`${viewport.name}: archived project ${projectName} is still present in Todo`);
       }
     }

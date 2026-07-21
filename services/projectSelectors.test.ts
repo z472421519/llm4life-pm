@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTodos, isProjectInactive, statusKind } from './projectSelectors';
+import { buildTodos, groupTodos, isProjectInactive, statusKind } from './projectSelectors';
 import { ProjectSnapshot } from '../types';
 
 const project = (id: string, name: string, tasks: ProjectSnapshot['tasks']): ProjectSnapshot => ({
@@ -49,5 +49,21 @@ describe('project selectors', () => {
 
     expect(isProjectInactive(archived)).toBe(true);
     expect(buildTodos([archived])).toEqual([]);
+  });
+
+  it('groups todos by project while preserving task priority', () => {
+    const todos = buildTodos([
+      project('a', 'Alpha', [
+        { name: 'Later', owner: '', status: 'Pending', date: '', updatedDate: '' },
+        { name: 'Working', owner: '', status: 'In Progress', date: '', updatedDate: '' },
+      ]),
+      project('b', 'Beta', [
+        { name: 'Dated', owner: '', status: 'Pending', date: '2026-07-22', updatedDate: '' },
+      ]),
+    ]);
+
+    const groups = groupTodos(todos);
+    expect(groups.map(group => group.projectName)).toEqual(['Beta', 'Alpha']);
+    expect(groups[1].todos.map(todo => todo.name)).toEqual(['Working', 'Later']);
   });
 });

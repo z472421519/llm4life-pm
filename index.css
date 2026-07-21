@@ -177,6 +177,28 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .segmented-control button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .todo-heading-actions { display: flex; align-items: center; gap: 8px; }
+.todo-expand-all,
+.todo-group-toggle,
+.todo-project-link {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.todo-expand-all {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.todo-expand-all:hover,
+.todo-group-toggle:hover,
+.todo-project-link:hover { color: var(--accent); }
 .collapse-btn {
   width: 44px;
   height: 44px;
@@ -199,11 +221,33 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   align-items: center;
 }
 
+.todo-project-groups { display: grid; gap: 18px; }
+.todo-project-group { min-width: 0; }
+.todo-project-header {
+  min-height: 42px;
+  padding: 0 2px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.todo-project-link { min-width: 0; padding: 0; text-align: left; }
+.todo-project-link strong { font-size: 15px; overflow-wrap: anywhere; }
+.todo-project-header > span { color: var(--text-muted); font-size: 12px; }
+.todo-group-toggle {
+  min-height: 34px;
+  margin-left: auto;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .todo-list { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
 .todo-list-header,
 .todo-row {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(150px, 1.2fr) minmax(100px, 0.8fr) 110px 110px;
+  grid-template-columns: minmax(260px, 2fr) minmax(120px, 0.8fr) 110px 110px;
   gap: 14px;
   align-items: center;
 }
@@ -452,6 +496,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .segmented-control button { flex: 1; min-width: 0; padding: 0 8px; }
   .todo-heading-actions { width: 100%; }
   .todo-heading-actions .segmented-control { flex: 1; }
+  .todo-expand-all { min-height: 44px; }
+  .todo-project-groups { gap: 22px; }
+  .todo-project-header { padding: 0 0 8px; }
   .todo-list { border-left: 0; border-right: 0; border-radius: 0; margin: 0 -16px; }
   .todo-list-header { display: none; }
   .todo-row {

@@ -14,6 +14,12 @@ export interface TodoItem extends ProjectTask {
   projectName: string;
 }
 
+export interface TodoGroup {
+  projectId: string;
+  projectName: string;
+  todos: TodoItem[];
+}
+
 export function statusKind(status: string): TaskStatusKind {
   if (isTaskDone(status)) return 'done';
   const normalized = status.toLowerCase();
@@ -27,10 +33,36 @@ export function dueTime(date: string): number {
   return Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : timestamp;
 }
 
+const statusPriority = (status: string): number => statusKind(status) === 'progress' ? 0 : 1;
+
 export function buildTodos(projects: ProjectSnapshot[]): TodoItem[] {
   return projects.filter(project => !isProjectInactive(project)).flatMap(project => (
     project.tasks
       .filter(task => !isTaskDone(task.status))
       .map(task => ({ ...task, projectId: project.id, projectName: project.projectName }))
-  )).sort((a, b) => dueTime(a.date) - dueTime(b.date) || a.projectName.localeCompare(b.projectName));
+  )).sort((a, b) => (
+    dueTime(a.date) - dueTime(b.date)
+    || statusPriority(a.status) - statusPriority(b.status)
+    || a.projectName.localeCompare(b.projectName)
+    || a.name.localeCompare(b.name)
+  ));
+}
+
+export function groupTodos(todos: TodoItem[]): TodoGroup[] {
+  const groups = new Map<string, TodoGroup>();
+
+  for (const todo of todos) {
+    const group = groups.get(todo.projectId);
+    if (group) {
+      group.todos.push(todo);
+    } else {
+      groups.set(todo.projectId, {
+        projectId: todo.projectId,
+        projectName: todo.projectName,
+        todos: [todo],
+      });
+    }
+  }
+
+  return [...groups.values()];
 }
