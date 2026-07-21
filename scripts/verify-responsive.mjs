@@ -1,0 +1,87 @@
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:3000';
+const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const executablePath = process.env.CHROME_PATH || (existsSync(macChrome) ? macChrome : undefined);
+const viewports = [
+  { name: 'ipad-portrait', width: 768, height: 1024, mobile: true },
+  { name: 'ipad-landscape', width: 1024, height: 768, mobile: true },
+  { name: 'desktop', width: 1440, height: 900, mobile: false },
+];
+
+const browser = await chromium.launch({ headless: true, executablePath });
+
+try {
+  for (const viewport of viewports) {
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      deviceScaleFactor: 1,
+      hasTouch: viewport.mobile,
+      isMobile: viewport.mobile,
+    });
+    const page = await context.newPage();
+    const browserErrors = [];
+    page.on('pageerror', error => browserErrors.push(error.message));
+
+    await page.goto(dashboardUrl, { waitUntil: 'networkidle' });
+    await page.locator('.dashboard').waitFor();
+    await assertLayout(page, viewport.name, '.dashboard-title');
+    const collapseButton = page.locator('.collapse-btn');
+    await collapseButton.click();
+    await page.locator('.todo-collapsed-summary').waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.todo-collapsed-summary').waitFor();
+    await page.locator('.collapse-btn').click();
+    await page.locator('.todo-list').waitFor();
+    await page.screenshot({
+      path: path.join(tmpdir(), `project-dashboard-${viewport.name}.png`),
+      fullPage: true,
+    });
+
+    const firstProject = page.locator('.project-card').first();
+    if (await firstProject.count()) {
+      await firstProject.click();
+      await page.locator('.project-detail').waitFor();
+      const scrollTop = await page.evaluate(() => window.scrollY);
+      if (scrollTop !== 0) throw new Error(`${viewport.name}: project detail did not reset scroll position`);
+      await assertLayout(page, `${viewport.name} project detail`, '.detail-title-block');
+      await page.screenshot({
+        path: path.join(tmpdir(), `project-detail-${viewport.name}.png`),
+        fullPage: true,
+      });
+    }
+
+    if (browserErrors.length > 0) {
+      throw new Error(`${viewport.name}: browser errors: ${browserErrors.join(' | ')}`);
+    }
+    await context.close();
+    console.log(`PASS ${viewport.name}`);
+  }
+} finally {
+  await browser.close();
+}
+
+async function assertLayout(page, label, titleSelector) {
+  const result = await page.evaluate(selector => {
+    const root = document.documentElement;
+    const nav = document.querySelector('.top-nav')?.getBoundingClientRect();
+    const title = document.querySelector(selector)?.getBoundingClientRect();
+    const overlaps = Boolean(nav && title
+      && nav.left < title.right
+      && nav.right > title.left
+      && nav.top < title.bottom
+      && nav.bottom > title.top);
+    return {
+      pageOverflow: root.scrollWidth > root.clientWidth + 1,
+      overlaps,
+      titleVisible: Boolean(title && title.width > 0 && title.height > 0),
+    };
+  }, titleSelector);
+
+  if (result.pageOverflow) throw new Error(`${label}: page has horizontal overflow`);
+  if (result.overlaps) throw new Error(`${label}: navigation overlaps the page title`);
+  if (!result.titleVisible) throw new Error(`${label}: page title is not visible`);
+}

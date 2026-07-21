@@ -1,26 +1,15 @@
-
-import React, { useState, useEffect } from 'react';
-import { FileViewer } from './components/FileViewer';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { LayoutDashboard, Moon, RefreshCw, Sun, X } from 'lucide-react';
 import { Dashboard } from './components/Dashboard';
-import { fileSystemData as mockData } from './services/mockData';
-import { openDirectory, restoreLastDirectory } from './services/fileSystemService';
-import { FileNode, FileType } from './types';
-import { LayoutDashboard, FolderOpen, Sun, Moon, X } from 'lucide-react';
-
-const findNode = (node: FileNode, id: string): FileNode | null => {
-  if (node.id === id) return node;
-  for (const child of node.children ?? []) {
-    const found = findNode(child, id);
-    if (found) return found;
-  }
-  return null;
-};
+import { ProjectDetail } from './components/ProjectDetail';
+import { fetchWorkspace } from './services/workspaceApi';
+import { WorkspaceSnapshot } from './types';
 
 const App: React.FC = () => {
-  const [rootNode, setRootNode] = useState<FileNode>(mockData);
-  const [selectedFile, setSelectedFile] = useState<FileNode | null>(null);
-  const [viewMode, setViewMode] = useState<'dashboard' | 'file'>('dashboard');
-  const [loading, setLoading] = useState(false);
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
 
@@ -29,106 +18,120 @@ const App: React.FC = () => {
     localStorage.setItem('theme', dark ? 'dark' : 'light');
   }, [dark]);
 
-  // Auto-restore last opened directory on startup
-  useEffect(() => {
-    setLoading(true);
-    restoreLastDirectory()
-      .then(node => { if (node) setRootNode(node); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+  const applySnapshot = useCallback((next: WorkspaceSnapshot) => {
+    setSnapshot(next);
+    setSelectedProjectId(current => (
+      current && next.projects.some(project => project.id === current) ? current : null
+    ));
+    setError(next.warnings.length > 0 ? next.warnings.join(' · ') : null);
   }, []);
 
-  const goToDashboard = () => { setSelectedFile(null); setViewMode('dashboard'); };
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchWorkspace(controller.signal)
+      .then(applySnapshot)
+      .catch(fetchError => {
+        if (fetchError instanceof Error && fetchError.name !== 'AbortError') {
+          setError(fetchError.message);
+        }
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, [applySnapshot]);
 
-  const handleFileSelect = (node: FileNode) => {
-    if (node.type === FileType.MARKDOWN || node.type === FileType.IMAGE) {
-      setSelectedFile(node);
-      setViewMode('file');
-    } else if (node.type === FileType.FOLDER && node.id === rootNode.id) {
-      goToDashboard();
-    }
-  };
-
-  const handleSelectProject = (fileId: string) => {
-    const node = findNode(rootNode, fileId);
-    if (node) { setSelectedFile(node); setViewMode('file'); }
-  };
-
-  const handleOpenDirectory = async () => {
-    setLoading(true);
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
     setError(null);
     try {
-      const newRoot = await openDirectory();
-      setRootNode(newRoot);
-      setSelectedFile(null);
-      setViewMode('dashboard');
-    } catch (e: any) {
-      if (e.name !== 'AbortError') {
-        setError('Could not open directory. Check permissions and try again.');
-      }
+      applySnapshot(await fetchWorkspace());
+    } catch (refreshError) {
+      setError(refreshError instanceof Error ? refreshError.message : '刷新项目数据失败。');
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   };
+
+  const selectedProject = useMemo(
+    () => snapshot?.projects.find(project => project.id === selectedProjectId) ?? null,
+    [selectedProjectId, snapshot],
+  );
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
+  }, [selectedProjectId]);
 
   return (
     <div className="app-shell">
-      <div className="main-area">
-        <div className="top-nav">
+      <main className="main-area">
+        <nav className="top-nav" aria-label="页面工具">
           <button
-            onClick={goToDashboard}
-            className={`nav-btn${viewMode === 'dashboard' ? ' active' : ''}`}
-            title="Dashboard"
+            onClick={() => setSelectedProjectId(null)}
+            className={`nav-btn${!selectedProject ? ' active' : ''}`}
+            title="项目看板"
+            aria-label="项目看板"
           >
-            <LayoutDashboard size={15} />
+            <LayoutDashboard size={18} />
           </button>
           <button
-            onClick={handleOpenDirectory}
+            onClick={refresh}
             className="nav-btn"
-            title="Open Directory"
+            title="刷新项目数据"
+            aria-label="刷新项目数据"
+            disabled={refreshing || loading}
           >
-            <FolderOpen size={15} />
+            <RefreshCw size={18} className={refreshing ? 'spin-icon' : undefined} />
           </button>
           <button
-            onClick={() => setDark(d => !d)}
+            onClick={() => setDark(value => !value)}
             className="nav-btn"
-            title={dark ? 'Light mode' : 'Dark mode'}
+            title={dark ? '切换到浅色模式' : '切换到深色模式'}
+            aria-label={dark ? '切换到浅色模式' : '切换到深色模式'}
           >
-            {dark ? <Sun size={15} /> : <Moon size={15} />}
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-        </div>
+        </nav>
 
         {loading && (
           <div className="loading-overlay">
             <div className="spinner" />
-            <span className="loading-text">Scanning project files</span>
+            <span className="loading-text">正在读取项目</span>
           </div>
         )}
 
         {error && (
-          <div className="error-toast">
+          <div className="error-toast" role="status">
             <span>{error}</span>
-            <button onClick={() => setError(null)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}>
-              <X size={14} />
+            <button onClick={() => setError(null)} aria-label="关闭提示">
+              <X size={16} />
             </button>
           </div>
         )}
 
-        {viewMode === 'dashboard' ? (
-          <Dashboard root={rootNode} onSelectProject={handleSelectProject} />
-        ) : (
-          selectedFile
-            ? <FileViewer node={selectedFile} onBack={goToDashboard} />
-            : (
-              <div className="empty-state">
-                <span className="empty-state-label">No file selected</span>
-              </div>
-            )
+        {!loading && !snapshot && (
+          <div className="fatal-state">
+            <h1>无法读取项目数据</h1>
+            <p>{error || '请检查 Mac 上的服务配置，然后重试。'}</p>
+            <button className="command-btn" onClick={refresh} disabled={refreshing}>
+              <RefreshCw size={18} />
+              重试
+            </button>
+          </div>
         )}
-      </div>
+
+        {snapshot && (selectedProject ? (
+          <ProjectDetail project={selectedProject} onBack={() => setSelectedProjectId(null)} />
+        ) : (
+          <Dashboard
+            workspaceName={snapshot.workspaceName}
+            scannedAt={snapshot.scannedAt}
+            projects={snapshot.projects}
+            onSelectProject={setSelectedProjectId}
+          />
+        ))}
+      </main>
     </div>
   );
 };
-
 
 export default App;

@@ -11,7 +11,15 @@ const extractTableValue = (content: string, key: string): string => {
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`\\|\\s*\\**${escaped}\\**\\s*\\|\\s*([^|\\n]+?)\\s*\\|`, 'i');
     const match = content.match(regex);
-    return match ? match[1].trim() : 'N/A';
+    return match ? match[1].trim() : '';
+};
+
+const firstTableValue = (content: string, keys: string[]): string => {
+    for (const key of keys) {
+        const value = extractTableValue(content, key);
+        if (value) return value;
+    }
+    return '';
 };
 
 // Splits content on a section heading, tolerating bold markers, emoji, and
@@ -52,15 +60,17 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
 
     // 1. Core info
     let projectName = extractTableValue(c, '项目名称');
-    if (!projectName || projectName === 'N/A' || projectName === '') {
+    if (!projectName) {
         const pathParts = file.path.split('/').filter(p => p.length > 0);
         projectName = pathParts.at(-2) || "Main Project";
     }
 
-    const owner = extractTableValue(c, '项目 PI / 负责人')
-               || extractTableValue(c, 'Owner')
-               || extractTableValue(c, 'PI');
-    const type = extractTableValue(c, '项目类型') || extractTableValue(c, 'Type');
+    const projectCode = firstTableValue(c, ['项目 ID', 'Project ID']);
+    const projectNumber = firstTableValue(c, ['项目编号', 'Project Number']);
+    const versionBaseline = firstTableValue(c, ['版本基线', 'Version Baseline']);
+    const versionCheckedAt = firstTableValue(c, ['版本核对日期', 'Version Checked']);
+    const owner = firstTableValue(c, ['项目 PI / 负责人', 'Owner', 'PI']);
+    const type = firstTableValue(c, ['项目类型', 'Type']);
 
     // 2. Milestones — matches any ### heading containing "里程碑" or "Milestone"
     const milestones: ProjectMilestone[] = [];
@@ -101,14 +111,12 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
     const progress       = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
 
     // 5. Optional enriched fields
-    const timeline      = extractTableValue(c, '项目周期') || extractTableValue(c, 'Timeline');
-    const goal          = extractTableValue(c, '最终目标') || extractTableValue(c, 'Goal');
-    const collaborators = extractTableValue(c, '主要协作人') || extractTableValue(c, 'Collaborators');
+    const timeline      = firstTableValue(c, ['项目周期', 'Timeline']);
+    const goal          = firstTableValue(c, ['最终目标', 'Goal']);
+    const collaborators = firstTableValue(c, ['主要协作人', 'Collaborators']);
 
     // 6. Research phase — matches "研究阶段" or "当前阶段" or "Current Phase"
-    const researchPhase = extractTableValue(c, '研究阶段')
-                       || extractTableValue(c, '当前阶段')
-                       || extractTableValue(c, 'Current Phase');
+    const researchPhase = firstTableValue(c, ['研究阶段', '当前阶段', 'Current Phase']);
 
     // 7. Open questions section — matches "### 问题追踪" / "### Open Questions"
     const openQuestions: OpenQuestion[] = [];
@@ -134,10 +142,14 @@ export const parseProjectTemplate = (file: FileNode): ProjectData | null => {
     return {
         fileId: file.id, fileName: file.name, projectName, owner, type, progress,
         milestones, tasks, nextSteps,
-        ...(timeline      && timeline      !== 'N/A' && { timeline }),
-        ...(goal          && goal          !== 'N/A' && { goal }),
-        ...(collaborators && collaborators !== 'N/A' && { collaborators }),
-        ...(researchPhase && researchPhase !== 'N/A' && { researchPhase }),
+        ...(projectCode   && { projectCode }),
+        ...(projectNumber && { projectNumber }),
+        ...(versionBaseline && { versionBaseline }),
+        ...(versionCheckedAt && { versionCheckedAt }),
+        ...(timeline      && { timeline }),
+        ...(goal          && { goal }),
+        ...(collaborators && { collaborators }),
+        ...(researchPhase && { researchPhase }),
         ...(openQuestions.length  > 0 && { openQuestions }),
         ...(keyFindings.length    > 0 && { keyFindings }),
     };

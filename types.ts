@@ -16,13 +16,6 @@ export interface FileNode {
   handle?: any; // FileSystemFileHandle | FileSystemDirectoryHandle
 }
 
-export interface AIAnalysisResult {
-  summary: string;
-  actionItems: string[];
-  riskLevel: 'Low' | 'Medium' | 'High';
-  tags: string[];
-}
-
 export interface ProjectMilestone {
   name: string;
   date: string;
@@ -45,6 +38,10 @@ export interface OpenQuestion {
 export interface ProjectData {
   fileId: string;
   fileName: string;
+  projectCode?: string; // Stable machine-readable ID from 项目 ID
+  projectNumber?: string; // Existing human-facing project number
+  versionBaseline?: string; // Source repository branch/commit used for the record
+  versionCheckedAt?: string; // Date the record was checked against its source
   projectName: string;
   owner: string;
   type: string;
@@ -61,21 +58,15 @@ export interface ProjectData {
   keyFindings?: string[];    // 关键发现 (research-workflow)
 }
 
-export interface DependencyNode {
+export interface ProjectSnapshot extends ProjectData {
   id: string;
-  name: string;
-  level: number;
-  description: string;
+  relativePath: string;
+  overviewMarkdown: string;
 }
 
-export interface DependencyEdge {
-  from: string;
-  to: string;
-  reason: string;
-}
-
-export interface DependencyGraphData {
-  nodes: DependencyNode[];
-  edges: DependencyEdge[];
-  summary: string;
+export interface WorkspaceSnapshot {
+  workspaceName: string;
+  scannedAt: string;
+  projects: ProjectSnapshot[];
+  warnings: string[];
 }

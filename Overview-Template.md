@@ -70,6 +70,9 @@
 | 字段名 | 仪表盘用途 | 备注 |
 | --- | --- | --- |
 | `项目名称` | 卡片标题 | 缺失则使用文件夹名 |
+| `项目 ID` 或 `Project ID` | 稳定项目身份 | 必须唯一；目录移动时保持不变，建议使用小写 kebab-case |
+| `版本基线` 或 `Version Baseline` | 本次记录对应的代码版本 | 建议写 `main@abcdef0`；多仓库需分别列出 |
+| `版本核对日期` 或 `Version Checked` | 最近一次与代码仓库核对的日期 | 使用 `YYYY-MM-DD` |
 | `项目类型` 或 `Type` | 卡片标签 | |
 | `项目 PI / 负责人` 或 `Owner` 或 `PI` | 卡片副标题 | 取第一个匹配到的 |
 | `主要协作人` 或 `Collaborators` | 协作人展示 | 多人用逗号分隔 |
@@ -136,6 +139,9 @@
 | 字段 | 详情 |
 | --- | --- |
 | 项目名称 | 在这里填写项目名称 |
+| 项目 ID | category-project-slug |
+| 版本基线 | main@abcdef0 |
+| 版本核对日期 | YYYY-MM-DD |
 | 项目类型 | Security Audit / Research / Engineering |
 | 项目 PI / 负责人 | 负责人姓名 |
 | 主要协作人 | 协作者A, 协作者B |
@@ -187,6 +193,9 @@
 | 字段 | 详情 |
 | --- | --- |
 | 项目名称 | 研究项目名称 |
+| 项目 ID | category-project-slug |
+| 版本基线 | main@abcdef0 |
+| 版本核对日期 | YYYY-MM-DD |
 | 项目类型 | Research |
 | 项目 PI / 负责人 | 导师姓名 |
 | 主要协作人 | 研究生A, 研究生B |
