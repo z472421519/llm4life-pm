@@ -44,7 +44,6 @@ export function buildTodos(projects: ProjectSnapshot[]): TodoItem[] {
     dueTime(a.date) - dueTime(b.date)
     || statusPriority(a.status) - statusPriority(b.status)
     || a.projectName.localeCompare(b.projectName)
-    || a.name.localeCompare(b.name)
   ));
 }
 

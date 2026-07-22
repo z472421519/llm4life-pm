@@ -54,7 +54,8 @@ describe('project selectors', () => {
   it('groups todos by project while preserving task priority', () => {
     const todos = buildTodos([
       project('a', 'Alpha', [
-        { name: 'Later', owner: '', status: 'Pending', date: '', updatedDate: '' },
+        { name: 'T2 next', owner: '', status: 'Pending', date: '', updatedDate: '' },
+        { name: 'T10 backlog', owner: '', status: 'Pending', date: '', updatedDate: '' },
         { name: 'Working', owner: '', status: 'In Progress', date: '', updatedDate: '' },
       ]),
       project('b', 'Beta', [
@@ -64,6 +65,6 @@ describe('project selectors', () => {
 
     const groups = groupTodos(todos);
     expect(groups.map(group => group.projectName)).toEqual(['Beta', 'Alpha']);
-    expect(groups[1].todos.map(todo => todo.name)).toEqual(['Working', 'Later']);
+    expect(groups[1].todos.map(todo => todo.name)).toEqual(['Working', 'T2 next', 'T10 backlog']);
   });
 });
