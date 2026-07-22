@@ -13,7 +13,7 @@ interface DashboardProps {
 
 type TodoFilter = 'all' | 'in-progress' | 'pending';
 type ProjectSort = 'progress-asc' | 'progress-desc' | 'name';
-const TODO_PREVIEW_LIMIT = 3;
+const TODO_PREVIEW_LIMIT = 1;
 
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
   <span className={`status-badge status-${statusKind(status)}`}>{status || 'Pending'}</span>
