@@ -40,7 +40,7 @@ try {
     const todoGroups = page.locator('.todo-project-group');
     for (let index = 0; index < await todoGroups.count(); index += 1) {
       const rowCount = await todoGroups.nth(index).locator('.todo-row').count();
-      if (rowCount > 3) throw new Error(`${viewport.name}: collapsed Todo group shows ${rowCount} rows`);
+      if (rowCount > 1) throw new Error(`${viewport.name}: collapsed Todo group shows ${rowCount} rows`);
     }
     const expandAll = page.locator('.todo-expand-all');
     if (await expandAll.count()) {
@@ -86,6 +86,8 @@ try {
       }
     }
     await closedToggle.click();
+
+    await verifyProjectHtml(page, viewport.name);
 
     await page.screenshot({
       path: path.join(tmpdir(), `project-dashboard-${viewport.name}.png`),
@@ -135,4 +137,52 @@ async function assertLayout(page, label, titleSelector) {
   if (result.pageOverflow) throw new Error(`${label}: page has horizontal overflow`);
   if (result.overlaps) throw new Error(`${label}: navigation overlaps the page title`);
   if (!result.titleVisible) throw new Error(`${label}: page title is not visible`);
+}
+
+async function verifyProjectHtml(page, label) {
+  const search = page.locator('.search-field input');
+  await search.fill('PoCFeedback');
+  const projectCard = page.locator('.project-card', { hasText: 'PoCFeedback' }).first();
+
+  if (!await projectCard.count()) {
+    await search.fill('');
+    return;
+  }
+
+  await projectCard.click();
+  await page.locator('.project-detail').waitFor();
+  await page.getByRole('button', { name: /^HTML/ }).click();
+  await page.locator('.html-browser').waitFor();
+
+  const htmlSearch = page.locator('.html-search-field input');
+  if (!await htmlSearch.count()) {
+    throw new Error(`${label}: PoCFeedback has no indexed HTML files`);
+  }
+
+  await htmlSearch.fill('firmware-sok');
+  const fileButton = page.locator('.html-file-list button', { hasText: 'firmware-sok/index.html' }).first();
+  if (!await fileButton.count()) {
+    throw new Error(`${label}: firmware-sok/index.html is missing from the HTML index`);
+  }
+  await fileButton.click();
+
+  const iframe = page.locator('.html-preview iframe');
+  await iframe.waitFor();
+  const frameBody = page.frameLocator('.html-preview iframe').locator('body');
+  await frameBody.waitFor();
+  await page.frameLocator('.html-preview iframe').locator('h1').first().waitFor();
+  const bodyBox = await frameBody.boundingBox();
+  const bodyText = (await frameBody.innerText()).trim();
+  if (!bodyBox || bodyBox.width < 1 || bodyBox.height < 1 || bodyText.length < 20) {
+    throw new Error(`${label}: firmware-sok preview is blank`);
+  }
+
+  await assertLayout(page, `${label} HTML browser`, '.detail-title-block');
+  await page.screenshot({
+    path: path.join(tmpdir(), `project-html-${label}.png`),
+    fullPage: false,
+  });
+  await page.getByRole('button', { name: '返回项目看板' }).click();
+  await page.locator('.dashboard').waitFor();
+  await search.fill('');
 }

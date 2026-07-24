@@ -35,6 +35,14 @@ export interface OpenQuestion {
   resolved: boolean;
 }
 
+export interface ProjectHtmlFile {
+  id: string;
+  name: string;
+  relativePath: string;
+  sourceLabel: string;
+  url: string;
+}
+
 export interface ProjectData {
   fileId: string;
   fileName: string;
@@ -59,6 +67,9 @@ export interface ProjectData {
   researchPhase?: string;    // 研究阶段 (research-workflow)
   openQuestions?: OpenQuestion[]; // 问题追踪 (research-workflow)
   keyFindings?: string[];    // 关键发现 (research-workflow)
+  htmlFiles?: ProjectHtmlFile[];
+  htmlScanConfigured?: boolean;
+  htmlFilesTruncated?: boolean;
 }
 
 export interface ProjectSnapshot extends ProjectData {

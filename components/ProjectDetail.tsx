@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowLeft, CalendarDays, CheckCircle2, CircleDot, FileText } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, CalendarDays, CheckCircle2, CircleDot, FileCode2, FileText, Search } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isTaskDone } from '../services/templateParser';
@@ -18,7 +18,18 @@ const statusClass = (status: string) => {
 };
 
 export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack }) => {
-  const [tab, setTab] = useState<'summary' | 'document'>('summary');
+  const [tab, setTab] = useState<'summary' | 'document' | 'html'>('summary');
+  const [htmlQuery, setHtmlQuery] = useState('');
+  const [selectedHtmlId, setSelectedHtmlId] = useState(project.htmlFiles?.[0]?.id || '');
+  const htmlFiles = project.htmlFiles || [];
+  const normalizedHtmlQuery = htmlQuery.trim().toLowerCase();
+  const filteredHtmlFiles = useMemo(() => htmlFiles.filter(file => (
+    !normalizedHtmlQuery
+    || file.name.toLowerCase().includes(normalizedHtmlQuery)
+    || file.relativePath.toLowerCase().includes(normalizedHtmlQuery)
+    || file.sourceLabel.toLowerCase().includes(normalizedHtmlQuery)
+  )), [htmlFiles, normalizedHtmlQuery]);
+  const selectedHtml = htmlFiles.find(file => file.id === selectedHtmlId) || htmlFiles[0];
 
   return (
     <div className="project-detail">
@@ -37,6 +48,9 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
           </button>
           <button className={tab === 'document' ? 'active' : ''} onClick={() => setTab('document')}>
             <FileText size={16} />原始文档
+          </button>
+          <button className={tab === 'html' ? 'active' : ''} onClick={() => setTab('html')}>
+            <FileCode2 size={16} />HTML{htmlFiles.length > 0 ? ` ${htmlFiles.length}` : ''}
           </button>
         </div>
       </header>
@@ -142,10 +156,75 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
               </div>
             ) : null}
           </div>
-        ) : (
+        ) : tab === 'document' ? (
           <article className="prose-container">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{project.overviewMarkdown}</ReactMarkdown>
           </article>
+        ) : (
+          <div className="html-browser">
+            <header className="html-browser-toolbar">
+              <div>
+                <h2>HTML 文件</h2>
+                <p>{htmlFiles.length} 个文件{project.htmlFilesTruncated ? '，仅显示前 500 个' : ''}</p>
+              </div>
+              {htmlFiles.length > 0 && (
+                <label className="html-search-field">
+                  <Search size={17} />
+                  <input
+                    type="search"
+                    value={htmlQuery}
+                    onChange={event => setHtmlQuery(event.target.value)}
+                    placeholder="搜索文件名或路径"
+                  />
+                </label>
+              )}
+            </header>
+
+            {htmlFiles.length > 0 ? (
+              <div
+                className="html-browser-layout"
+                style={{
+                  '--html-file-list-height': `${Math.min(Math.max(filteredHtmlFiles.length, 1), 3) * 58}px`,
+                } as React.CSSProperties}
+              >
+                <aside className="html-file-list" aria-label="HTML 文件列表">
+                  {filteredHtmlFiles.map(file => (
+                    <button
+                      key={file.id}
+                      className={selectedHtml?.id === file.id ? 'active' : ''}
+                      onClick={() => setSelectedHtmlId(file.id)}
+                    >
+                      <FileCode2 size={17} />
+                      <span>
+                        <strong>{file.name}</strong>
+                        <small>{file.sourceLabel} / {file.relativePath}</small>
+                      </span>
+                    </button>
+                  ))}
+                  {filteredHtmlFiles.length === 0 && <div className="section-empty">没有匹配的 HTML 文件</div>}
+                </aside>
+                <div className="html-preview">
+                  {selectedHtml && (
+                    <>
+                      <div className="html-preview-path mono">{selectedHtml.sourceLabel} / {selectedHtml.relativePath}</div>
+                      <iframe
+                        key={selectedHtml.id}
+                        src={selectedHtml.url}
+                        title={`${project.projectName}: ${selectedHtml.name}`}
+                        sandbox="allow-scripts"
+                        referrerPolicy="no-referrer"
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="html-empty-state">
+                <FileCode2 size={24} />
+                <span>{project.htmlScanConfigured ? '项目目录中没有 HTML 文件' : '项目尚未配置目录'}</span>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

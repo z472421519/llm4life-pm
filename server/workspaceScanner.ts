@@ -2,8 +2,14 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { FileType, ProjectSnapshot, WorkspaceSnapshot } from '../types.ts';
 import { parseProjectTemplate } from '../services/templateParser.ts';
+import { ProjectHtmlSource, redactProjectDirectories, scanProjectHtml } from './projectHtml.ts';
 
 const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist']);
+
+export interface WorkspaceScanState {
+  snapshot: WorkspaceSnapshot;
+  htmlSourcesByProject: Map<string, ProjectHtmlSource[]>;
+}
 
 export async function validateWorkspaceRoot(rootPath: string): Promise<string> {
   const resolved = path.resolve(rootPath);
@@ -16,10 +22,15 @@ export async function validateWorkspaceRoot(rootPath: string): Promise<string> {
 }
 
 export async function scanWorkspace(rootPath: string): Promise<WorkspaceSnapshot> {
+  return (await scanWorkspaceState(rootPath)).snapshot;
+}
+
+export async function scanWorkspaceState(rootPath: string): Promise<WorkspaceScanState> {
   const root = await validateWorkspaceRoot(rootPath);
   const projects: ProjectSnapshot[] = [];
   const warnings: string[] = [];
   const usedProjectIds = new Map<string, string>();
+  const htmlSourcesByProject = new Map<string, ProjectHtmlSource[]>();
 
   const visit = async (directory: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true });
@@ -57,12 +68,18 @@ export async function scanWorkspace(rootPath: string): Promise<WorkspaceSnapshot
           } else {
             usedProjectIds.set(requestedId, relativePath);
           }
+          const htmlScan = await scanProjectHtml(id, overviewMarkdown);
+          htmlSourcesByProject.set(id, htmlScan.sources);
+          htmlScan.warnings.forEach(warning => warnings.push(`${parsed.projectName}: ${warning}`));
           projects.push({
             ...parsed,
             id,
             fileId: id,
             relativePath,
-            overviewMarkdown,
+            overviewMarkdown: redactProjectDirectories(overviewMarkdown),
+            htmlFiles: htmlScan.files,
+            htmlScanConfigured: htmlScan.configured,
+            htmlFilesTruncated: htmlScan.truncated,
           });
         }
       } catch {
@@ -75,9 +92,12 @@ export async function scanWorkspace(rootPath: string): Promise<WorkspaceSnapshot
   projects.sort((a, b) => a.projectName.localeCompare(b.projectName));
 
   return {
-    workspaceName: path.basename(root),
-    scannedAt: new Date().toISOString(),
-    projects,
-    warnings,
+    snapshot: {
+      workspaceName: path.basename(root),
+      scannedAt: new Date().toISOString(),
+      projects,
+      warnings,
+    },
+    htmlSourcesByProject,
   };
 }
