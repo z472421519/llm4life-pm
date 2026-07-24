@@ -180,9 +180,13 @@ async function verifyProjectHtml(page, label) {
   await assertLayout(page, `${label} HTML browser`, '.detail-title-block');
   await page.getByRole('button', { name: '隐藏顶部栏' }).click();
   await page.locator('.project-detail.html-focus-mode').waitFor();
+  await page.frameLocator('.html-preview iframe').locator('h1').first().waitFor();
   const focusLayout = await page.evaluate(() => {
     const detail = document.querySelector('.project-detail')?.getBoundingClientRect();
     const header = document.querySelector('.detail-header');
+    const htmlToolbar = document.querySelector('.html-browser-toolbar');
+    const fileList = document.querySelector('.html-file-list');
+    const previewPath = document.querySelector('.html-preview-path');
     const preview = document.querySelector('.html-preview iframe')?.getBoundingClientRect();
     return {
       coversViewport: Boolean(detail
@@ -191,10 +195,20 @@ async function verifyProjectHtml(page, label) {
         && Math.abs(detail.width - window.innerWidth) < 1
         && Math.abs(detail.height - window.innerHeight) < 1),
       headerHidden: Boolean(header && getComputedStyle(header).display === 'none'),
-      previewUsable: Boolean(preview && preview.width > 300 && preview.height > 300),
+      controlsHidden: Boolean(htmlToolbar
+        && fileList
+        && previewPath
+        && getComputedStyle(htmlToolbar).display === 'none'
+        && getComputedStyle(fileList).display === 'none'
+        && getComputedStyle(previewPath).display === 'none'),
+      previewFillsViewport: Boolean(preview
+        && Math.abs(preview.top) < 1
+        && Math.abs(preview.left) < 1
+        && Math.abs(preview.width - window.innerWidth) < 1
+        && Math.abs(preview.height - window.innerHeight) < 1),
     };
   });
-  if (!focusLayout.coversViewport || !focusLayout.headerHidden || !focusLayout.previewUsable) {
+  if (!focusLayout.coversViewport || !focusLayout.headerHidden || !focusLayout.controlsHidden || !focusLayout.previewFillsViewport) {
     throw new Error(`${label}: HTML focus mode did not maximize the preview`);
   }
   await page.screenshot({
@@ -203,6 +217,7 @@ async function verifyProjectHtml(page, label) {
   });
   await page.getByRole('button', { name: '恢复顶部栏' }).click();
   await page.locator('.project-detail:not(.html-focus-mode)').waitFor();
+  await page.frameLocator('.html-preview iframe').locator('h1').first().waitFor();
   await page.screenshot({
     path: path.join(tmpdir(), `project-html-${label}.png`),
     fullPage: false,

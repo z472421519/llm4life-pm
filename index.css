@@ -475,6 +475,26 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .html-focus-toggle:hover { border-color: var(--accent); color: var(--accent); }
 .html-focus-label { font-size: 12px; white-space: nowrap; }
+.html-focus-restore {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 72;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text-muted);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.html-focus-restore:hover { border-color: var(--accent); color: var(--accent); }
+.html-focus-restore span { font-size: 12px; white-space: nowrap; }
 .html-browser-layout {
   height: max(620px, calc(100vh - 190px));
   min-height: 0;
@@ -537,12 +557,22 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .html-focus-mode .html-browser {
   width: 100%;
   height: 100%;
-  padding: 12px;
+  padding: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
-.html-focus-mode .html-browser-toolbar { min-height: 42px; margin-bottom: 10px; }
-.html-focus-mode .html-browser-layout { height: 100%; min-height: 0; }
+.html-focus-mode .html-browser-toolbar,
+.html-focus-mode .html-file-list,
+.html-focus-mode .html-preview-path { display: none; }
+.html-focus-mode .html-browser-layout {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.html-focus-mode .html-preview { grid-template-rows: minmax(0, 1fr); }
 .html-empty-state {
   min-height: 280px;
   border: 1px dashed var(--border-strong);
@@ -651,11 +681,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .html-search-field { width: 100%; }
   .html-browser-layout { height: auto; min-height: 0; grid-template-columns: 1fr; grid-template-rows: var(--html-file-list-height, 174px) minmax(560px, 68vh); }
   .html-file-list { border-right: 0; border-bottom: 1px solid var(--border); }
-  .html-focus-mode .html-browser { padding: 10px; }
-  .html-focus-mode .html-browser-toolbar { flex-direction: row; align-items: center; }
-  .html-focus-mode .html-browser-toolbar > div:first-child { min-width: 100px; }
-  .html-focus-mode .html-browser-actions { flex: 1; }
-  .html-focus-mode .html-browser-layout { grid-template-rows: var(--html-file-list-height, 174px) minmax(0, 1fr); }
   .project-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .project-facts > div { padding: 14px 10px; border-top: 1px solid var(--border); }
   .project-facts > div:nth-child(odd) { padding-left: 0; }

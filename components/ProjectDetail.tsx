@@ -201,16 +201,27 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                 )}
                 <button
                   className="html-focus-toggle"
-                  onClick={() => setHtmlFocusMode(value => !value)}
-                  title={htmlFocusMode ? '恢复顶部栏' : '隐藏顶部栏'}
-                  aria-label={htmlFocusMode ? '恢复顶部栏' : '隐藏顶部栏'}
-                  aria-pressed={htmlFocusMode}
+                  onClick={() => setHtmlFocusMode(true)}
+                  title="隐藏顶部栏"
+                  aria-label="隐藏顶部栏"
                 >
-                  {htmlFocusMode ? <PanelTopOpen size={18} /> : <PanelTopClose size={18} />}
-                  <span className="html-focus-label">{htmlFocusMode ? '恢复顶部' : '收起顶部'}</span>
+                  <PanelTopClose size={18} />
+                  <span className="html-focus-label">收起顶部</span>
                 </button>
               </div>
             </header>
+
+            {htmlFocusMode && (
+              <button
+                className="html-focus-restore"
+                onClick={() => setHtmlFocusMode(false)}
+                title="恢复 HTML 控件"
+                aria-label="恢复顶部栏"
+              >
+                <PanelTopOpen size={18} />
+                <span>恢复控件</span>
+              </button>
+            )}
 
             {htmlFiles.length > 0 ? (
               <div
@@ -240,7 +251,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                     <>
                       <div className="html-preview-path mono">{selectedHtml.sourceLabel} / {selectedHtml.relativePath}</div>
                       <iframe
-                        key={selectedHtml.id}
+                        key={`${selectedHtml.id}:${htmlFocusMode ? 'focus' : 'normal'}`}
                         src={selectedHtml.url}
                         title={`${project.projectName}: ${selectedHtml.name}`}
                         sandbox="allow-scripts"
