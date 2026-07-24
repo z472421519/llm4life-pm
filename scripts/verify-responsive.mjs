@@ -178,6 +178,31 @@ async function verifyProjectHtml(page, label) {
   }
 
   await assertLayout(page, `${label} HTML browser`, '.detail-title-block');
+  await page.getByRole('button', { name: '隐藏顶部栏' }).click();
+  await page.locator('.project-detail.html-focus-mode').waitFor();
+  const focusLayout = await page.evaluate(() => {
+    const detail = document.querySelector('.project-detail')?.getBoundingClientRect();
+    const header = document.querySelector('.detail-header');
+    const preview = document.querySelector('.html-preview iframe')?.getBoundingClientRect();
+    return {
+      coversViewport: Boolean(detail
+        && Math.abs(detail.top) < 1
+        && Math.abs(detail.left) < 1
+        && Math.abs(detail.width - window.innerWidth) < 1
+        && Math.abs(detail.height - window.innerHeight) < 1),
+      headerHidden: Boolean(header && getComputedStyle(header).display === 'none'),
+      previewUsable: Boolean(preview && preview.width > 300 && preview.height > 300),
+    };
+  });
+  if (!focusLayout.coversViewport || !focusLayout.headerHidden || !focusLayout.previewUsable) {
+    throw new Error(`${label}: HTML focus mode did not maximize the preview`);
+  }
+  await page.screenshot({
+    path: path.join(tmpdir(), `project-html-focus-${label}.png`),
+    fullPage: false,
+  });
+  await page.getByRole('button', { name: '恢复顶部栏' }).click();
+  await page.locator('.project-detail:not(.html-focus-mode)').waitFor();
   await page.screenshot({
     path: path.join(tmpdir(), `project-html-${label}.png`),
     fullPage: false,

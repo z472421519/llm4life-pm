@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, CheckCircle2, CircleDot, FileCode2, FileText, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, CalendarDays, CheckCircle2, CircleDot, FileCode2, FileText, PanelTopClose, PanelTopOpen, Search } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isTaskDone } from '../services/templateParser';
@@ -21,6 +21,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
   const [tab, setTab] = useState<'summary' | 'document' | 'html'>('summary');
   const [htmlQuery, setHtmlQuery] = useState('');
   const [selectedHtmlId, setSelectedHtmlId] = useState(project.htmlFiles?.[0]?.id || '');
+  const [htmlFocusMode, setHtmlFocusMode] = useState(false);
   const htmlFiles = project.htmlFiles || [];
   const normalizedHtmlQuery = htmlQuery.trim().toLowerCase();
   const filteredHtmlFiles = useMemo(() => htmlFiles.filter(file => (
@@ -31,8 +32,27 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
   )), [htmlFiles, normalizedHtmlQuery]);
   const selectedHtml = htmlFiles.find(file => file.id === selectedHtmlId) || htmlFiles[0];
 
+  useEffect(() => {
+    if (!htmlFocusMode) return undefined;
+
+    document.body.classList.add('html-focus-active');
+    const exitOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHtmlFocusMode(false);
+    };
+    window.addEventListener('keydown', exitOnEscape);
+    return () => {
+      document.body.classList.remove('html-focus-active');
+      window.removeEventListener('keydown', exitOnEscape);
+    };
+  }, [htmlFocusMode]);
+
+  const changeTab = (nextTab: 'summary' | 'document' | 'html') => {
+    setTab(nextTab);
+    if (nextTab !== 'html') setHtmlFocusMode(false);
+  };
+
   return (
-    <div className="project-detail">
+    <div className={`project-detail${htmlFocusMode ? ' html-focus-mode' : ''}`}>
       <header className="detail-header">
         <button className="back-btn" onClick={onBack} aria-label="返回项目看板">
           <ArrowLeft size={18} />
@@ -43,13 +63,13 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
           <h1>{project.projectName}</h1>
         </div>
         <div className="segmented-control detail-tabs" aria-label="项目详情视图">
-          <button className={tab === 'summary' ? 'active' : ''} onClick={() => setTab('summary')}>
+          <button className={tab === 'summary' ? 'active' : ''} onClick={() => changeTab('summary')}>
             <CircleDot size={16} />项目详情
           </button>
-          <button className={tab === 'document' ? 'active' : ''} onClick={() => setTab('document')}>
+          <button className={tab === 'document' ? 'active' : ''} onClick={() => changeTab('document')}>
             <FileText size={16} />原始文档
           </button>
-          <button className={tab === 'html' ? 'active' : ''} onClick={() => setTab('html')}>
+          <button className={tab === 'html' ? 'active' : ''} onClick={() => changeTab('html')}>
             <FileCode2 size={16} />HTML{htmlFiles.length > 0 ? ` ${htmlFiles.length}` : ''}
           </button>
         </div>
@@ -167,17 +187,29 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                 <h2>HTML 文件</h2>
                 <p>{htmlFiles.length} 个文件{project.htmlFilesTruncated ? '，仅显示前 500 个' : ''}</p>
               </div>
-              {htmlFiles.length > 0 && (
-                <label className="html-search-field">
-                  <Search size={17} />
-                  <input
-                    type="search"
-                    value={htmlQuery}
-                    onChange={event => setHtmlQuery(event.target.value)}
-                    placeholder="搜索文件名或路径"
-                  />
-                </label>
-              )}
+              <div className="html-browser-actions">
+                {htmlFiles.length > 0 && (
+                  <label className="html-search-field">
+                    <Search size={17} />
+                    <input
+                      type="search"
+                      value={htmlQuery}
+                      onChange={event => setHtmlQuery(event.target.value)}
+                      placeholder="搜索文件名或路径"
+                    />
+                  </label>
+                )}
+                <button
+                  className="html-focus-toggle"
+                  onClick={() => setHtmlFocusMode(value => !value)}
+                  title={htmlFocusMode ? '恢复顶部栏' : '隐藏顶部栏'}
+                  aria-label={htmlFocusMode ? '恢复顶部栏' : '隐藏顶部栏'}
+                  aria-pressed={htmlFocusMode}
+                >
+                  {htmlFocusMode ? <PanelTopOpen size={18} /> : <PanelTopClose size={18} />}
+                  <span className="html-focus-label">{htmlFocusMode ? '恢复顶部' : '收起顶部'}</span>
+                </button>
+              </div>
             </header>
 
             {htmlFiles.length > 0 ? (

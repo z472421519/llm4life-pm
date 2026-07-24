@@ -44,6 +44,7 @@ html.dark {
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { width: 100%; min-height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font-size: 15px; }
+body.html-focus-active { overflow: hidden; }
 button, input, select { font: inherit; letter-spacing: 0; }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible {
@@ -441,6 +442,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .html-browser-toolbar h2 { margin: 0; font-size: 20px; }
 .html-browser-toolbar p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.html-browser-actions { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .html-search-field {
   width: min(340px, 100%);
   height: 42px;
@@ -455,6 +457,24 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .html-search-field:focus-within { border-color: var(--accent); }
 .html-search-field input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); }
+.html-focus-toggle {
+  width: auto;
+  min-width: 42px;
+  height: 42px;
+  padding: 0 12px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.html-focus-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.html-focus-label { font-size: 12px; white-space: nowrap; }
 .html-browser-layout {
   height: max(620px, calc(100vh - 190px));
   min-height: 0;
@@ -502,6 +522,27 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   text-overflow: ellipsis;
 }
 .html-preview iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.project-detail.html-focus-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.html-focus-mode .detail-header { display: none; }
+.html-focus-mode .detail-scroll { min-height: 0; overflow: hidden; }
+.html-focus-mode .html-browser {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.html-focus-mode .html-browser-toolbar { min-height: 42px; margin-bottom: 10px; }
+.html-focus-mode .html-browser-layout { height: 100%; min-height: 0; }
 .html-empty-state {
   min-height: 280px;
   border: 1px dashed var(--border-strong);
@@ -606,9 +647,15 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .detail-content, .prose-container { padding: 18px 16px 40px; }
   .html-browser { padding: 18px 16px 32px; }
   .html-browser-toolbar { align-items: stretch; flex-direction: column; gap: 10px; }
+  .html-browser-actions { width: 100%; }
   .html-search-field { width: 100%; }
   .html-browser-layout { height: auto; min-height: 0; grid-template-columns: 1fr; grid-template-rows: var(--html-file-list-height, 174px) minmax(560px, 68vh); }
   .html-file-list { border-right: 0; border-bottom: 1px solid var(--border); }
+  .html-focus-mode .html-browser { padding: 10px; }
+  .html-focus-mode .html-browser-toolbar { flex-direction: row; align-items: center; }
+  .html-focus-mode .html-browser-toolbar > div:first-child { min-width: 100px; }
+  .html-focus-mode .html-browser-actions { flex: 1; }
+  .html-focus-mode .html-browser-layout { grid-template-rows: var(--html-file-list-height, 174px) minmax(0, 1fr); }
   .project-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .project-facts > div { padding: 14px 10px; border-top: 1px solid var(--border); }
   .project-facts > div:nth-child(odd) { padding-left: 0; }
@@ -630,4 +677,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
+@media (max-width: 480px) {
+  .html-focus-toggle { width: 42px; padding: 0; }
+  .html-focus-label { display: none; }
 }
