@@ -9,6 +9,7 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "preview": "npm run start",
     "test": "vitest run",
+    "test:integration": "tsx scripts/verify-project-management-integration.ts",
     "test:ui": "node scripts/verify-responsive.mjs",
     "typecheck": "tsc --noEmit"
   },

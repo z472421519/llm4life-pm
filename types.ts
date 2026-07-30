@@ -17,12 +17,14 @@ export interface FileNode {
 }
 
 export interface ProjectMilestone {
+  id?: string;
   name: string;
   date: string;
   status: string;
 }
 
 export interface ProjectTask {
+  id?: string;
   name: string;
   owner: string;
   status: string;
@@ -35,9 +37,17 @@ export interface OpenQuestion {
   resolved: boolean;
 }
 
+export interface ProjectWorkspaceSummary {
+  id: string;
+  kind: 'source' | 'paper' | 'artifact' | 'collection' | 'management';
+  primary: boolean;
+}
+
 export interface ProjectHtmlFile {
   id: string;
   name: string;
+  title?: string;
+  primary?: boolean;
   relativePath: string;
   sourceLabel: string;
   url: string;
@@ -56,7 +66,9 @@ export interface ProjectData {
   projectName: string;
   owner: string;
   type: string;
-  progress: number; // 0-100 based on tasks
+  progress: number; // 0-100 across managed tasks, milestones, next steps, and blockers
+  progressCompleted?: number;
+  progressTotal?: number;
   milestones: ProjectMilestone[];
   tasks: ProjectTask[];
   nextSteps: string[];
@@ -67,15 +79,18 @@ export interface ProjectData {
   researchPhase?: string;    // 研究阶段 (research-workflow)
   openQuestions?: OpenQuestion[]; // 问题追踪 (research-workflow)
   keyFindings?: string[];    // 关键发现 (research-workflow)
+  workspaces?: ProjectWorkspaceSummary[]; // Redacted logical workspace inventory
   htmlFiles?: ProjectHtmlFile[];
   htmlScanConfigured?: boolean;
   htmlFilesTruncated?: boolean;
 }
 
 export interface ProjectSnapshot extends ProjectData {
+  schemaVersion?: '1';
   id: string;
   relativePath: string;
   overviewMarkdown: string;
+  warnings?: string[];
 }
 
 export interface WorkspaceSnapshot {

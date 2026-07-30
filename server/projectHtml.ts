@@ -41,6 +41,13 @@ export interface ProjectHtmlScanResult {
   warnings: string[];
 }
 
+export interface ManifestDashboardEntry {
+  id: string;
+  title: string;
+  primary?: boolean;
+  htmlPath: string;
+}
+
 const normalizeDirectoryValue = (value: string): string => value
   .replace(/`/g, '')
   .replace(/\*\*/g, '')
@@ -57,12 +64,16 @@ export function extractProjectDirectories(markdown: string): string[] {
 }
 
 export function redactProjectDirectories(markdown: string): string {
-  const directoryCount = extractProjectDirectories(markdown).length;
+  const projectDirectories = extractProjectDirectories(markdown);
+  const directoryCount = projectDirectories.length;
   if (directoryCount === 0) return markdown;
-  return markdown.replace(
+  const redactedDirectoryRow = markdown.replace(
     /^(\|\s*(?:项目目录|Project Directory)\s*\|)\s*[^|\n]+?(\s*\|)$/mi,
     `$1 已配置 ${directoryCount} 个目录 $2`,
   );
+  return projectDirectories.reduce((redacted, directory, index) => (
+    redacted.split(directory).join(`[project directory ${index + 1}]`)
+  ), redactedDirectoryRow);
 }
 
 const encodeRelativePath = (relativePath: string): string => relativePath
@@ -152,6 +163,80 @@ export async function scanProjectHtml(
     files,
     sources,
     truncated,
+    warnings,
+  };
+}
+
+export async function scanManifestDashboards(
+  projectId: string,
+  workspacePath: string,
+  entries: ManifestDashboardEntry[],
+  sourceIndex = 0,
+): Promise<ProjectHtmlScanResult> {
+  const files: ProjectHtmlFile[] = [];
+  const warnings: string[] = [];
+  if (!path.isAbsolute(workspacePath)) {
+    return {
+      configured: true,
+      files,
+      sources: [],
+      truncated: false,
+      warnings: ['Manifest workspace path must be absolute.'],
+    };
+  }
+
+  let root: string;
+  try {
+    root = await realpath(workspacePath);
+    if (!(await stat(root)).isDirectory()) throw new Error('not a directory');
+  } catch {
+    return {
+      configured: true,
+      files,
+      sources: [],
+      truncated: false,
+      warnings: ['Manifest workspace is unavailable.'],
+    };
+  }
+
+  const source = { root, label: path.basename(root) };
+  for (const entry of [...entries].sort((left, right) => Number(Boolean(right.primary)) - Number(Boolean(left.primary)))) {
+    const segments = entry.htmlPath.split(/[\\/]/);
+    if (!entry.htmlPath || path.isAbsolute(entry.htmlPath) || segments.some(segment => !segment || segment === '..')) {
+      warnings.push(`Dashboard ${entry.id} has an invalid HTML path.`);
+      continue;
+    }
+    try {
+      const target = await realpath(path.resolve(root, ...segments));
+      const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+      if (!target.startsWith(rootPrefix) || !(await stat(target)).isFile()) {
+        warnings.push(`Dashboard ${entry.id} is outside the workspace or is not a file.`);
+        continue;
+      }
+      const relativePath = path.relative(root, target).split(path.sep).join('/');
+      if (!['.html', '.htm'].includes(path.extname(relativePath).toLowerCase())) {
+        warnings.push(`Dashboard ${entry.id} is not an HTML file.`);
+        continue;
+      }
+      files.push({
+        id: `dashboard:${entry.id}`,
+        name: path.basename(relativePath),
+        title: entry.title,
+        primary: Boolean(entry.primary),
+        relativePath,
+        sourceLabel: source.label,
+        url: `/api/projects/${encodeURIComponent(projectId)}/files/${sourceIndex}/${encodeRelativePath(relativePath)}`,
+      });
+    } catch {
+      warnings.push(`Dashboard ${entry.id} output is unavailable.`);
+    }
+  }
+
+  return {
+    configured: true,
+    files,
+    sources: [source],
+    truncated: false,
     warnings,
   };
 }

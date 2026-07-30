@@ -61,6 +61,10 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, left: 0 });
   }, [selectedProjectId]);
 
+  const applyTheme = useCallback((theme: 'light' | 'dark') => {
+    setDark(theme === 'dark');
+  }, []);
+
   return (
     <div className="app-shell">
       <main className="main-area">
@@ -120,7 +124,12 @@ const App: React.FC = () => {
         )}
 
         {snapshot && (selectedProject ? (
-          <ProjectDetail project={selectedProject} onBack={() => setSelectedProjectId(null)} />
+          <ProjectDetail
+            project={selectedProject}
+            onBack={() => setSelectedProjectId(null)}
+            theme={dark ? 'dark' : 'light'}
+            onThemeChange={applyTheme}
+          />
         ) : (
           <Dashboard
             workspaceName={snapshot.workspaceName}

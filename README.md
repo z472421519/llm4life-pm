@@ -1,6 +1,6 @@
 # Project Dashboard
 
-一个通过 Mac 提供数据、供 iPad 和桌面浏览器查看的只读项目与 Todo 看板。项目数据来自指定目录下的 `Overview.md` 文件。
+一个通过 Mac 提供数据、供 iPad 和桌面浏览器查看的只读项目与 Todo 看板。扫描器优先读取 ProjectManagement 注册项目的 `project.json`、`project-state.json` 及显式 capability；尚未迁移的项目继续从 `Overview.md` 读取。
 
 ## 配置
 
@@ -43,12 +43,21 @@ npm run start
 ```bash
 npm run typecheck
 npm test
+npm run test:integration
 npm run build
 ```
 
-服务不会修改项目文件。它递归读取 `Overview.md`，并忽略隐藏目录、`.git`、`node_modules`、`dist` 和符号链接。
+`test:integration` 默认使用相邻的 `../ProjectManagement`，也可设置 `PROJECT_MANAGEMENT_ROOT`。它在临时目录中验证 project-init、research migration、Dashboard build、daily-report preview/apply、审计日志、幂等性、doctor/reconcile 和最终 `ProjectSnapshot`，结束后删除临时 fixture。
 
-在项目核心信息表中使用 `项目目录` 登记源码或产物目录，即可在项目详情的 HTML 页签中搜索和预览该目录下的 `.html`/`.htm` 文件：
+服务不会修改项目文件或持久化快照。它在每次扫描时构造 `schemaVersion: "1"` 的运行时 `ProjectSnapshot`；无效 manifest 会产生 warning 并回退到同目录的 legacy Overview。扫描器忽略隐藏目录、`.git`、`node_modules`、`dist` 和符号链接。
+
+结构化项目的进度统一聚合 tasks、milestones、next steps 和 blockers。`done` 项与已解决 blocker 计为完成；`cancelled`、`superseded`、`archived` 项不进入分母。卡片上的百分比与完成数使用同一口径，因此仍有开放里程碑或下一步时不会仅因 tasks 全部完成而显示 100%。
+
+同一项可执行工作不应同时以 task 和同义 next-step 保持活动，否则会被分别计入进度。将 next-step 提升为 task 时，应在同一 DailyUpdate 中把原 next-step 标记为 `superseded`。
+
+结构化项目只索引 `project.json` 中显式登记的 Dashboard HTML，不递归暴露 workspace。一个项目可登记 primary 与 related workspaces，research 和 Dashboard 按 `workspaceId` 读取；API 只返回 workspace ID、kind 和 primary 标记，不返回绝对路径。标记为 `primary` 的 Dashboard 默认选中；外层主题与支持 `project-dashboard:set-theme` / `project-dashboard:theme-change` 协议的 iframe 双向同步，并校验消息来源。
+
+对于 legacy 项目，在核心信息表中使用 `项目目录` 登记源码或产物目录，即可在项目详情的 HTML 页签中搜索和预览该目录下的 `.html`/`.htm` 文件：
 
 ```markdown
 | 项目目录 | `/absolute/path/to/project` |

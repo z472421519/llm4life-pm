@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleDot, FileCode2, FileText, PanelTopClose, PanelTopOpen, Search } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isTaskDone } from '../services/templateParser';
-import { ProjectSnapshot } from '../types';
+import { ProjectHtmlFile, ProjectSnapshot } from '../types';
 
 interface ProjectDetailProps {
   project: ProjectSnapshot;
   onBack: () => void;
+  theme: 'light' | 'dark';
+  onThemeChange: (theme: 'light' | 'dark') => void;
 }
 
 const statusClass = (status: string) => {
@@ -17,20 +19,59 @@ const statusClass = (status: string) => {
   return value.includes('progress') || value.includes('进行') ? 'progress' : 'pending';
 };
 
-export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack }) => {
+export const getPreferredHtmlFile = (files: ProjectHtmlFile[]) => (
+  files.find(file => file.primary) || files[0]
+);
+
+export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, theme, onThemeChange }) => {
   const [tab, setTab] = useState<'summary' | 'document' | 'html'>('summary');
   const [htmlQuery, setHtmlQuery] = useState('');
-  const [selectedHtmlId, setSelectedHtmlId] = useState(project.htmlFiles?.[0]?.id || '');
-  const [htmlFocusMode, setHtmlFocusMode] = useState(false);
   const htmlFiles = project.htmlFiles || [];
+  const preferredHtmlId = getPreferredHtmlFile(htmlFiles)?.id || '';
+  const [selectedHtmlId, setSelectedHtmlId] = useState(preferredHtmlId);
+  const [htmlFocusMode, setHtmlFocusMode] = useState(false);
+  const htmlFrameRef = useRef<HTMLIFrameElement>(null);
   const normalizedHtmlQuery = htmlQuery.trim().toLowerCase();
   const filteredHtmlFiles = useMemo(() => htmlFiles.filter(file => (
     !normalizedHtmlQuery
     || file.name.toLowerCase().includes(normalizedHtmlQuery)
+    || file.title?.toLowerCase().includes(normalizedHtmlQuery)
     || file.relativePath.toLowerCase().includes(normalizedHtmlQuery)
     || file.sourceLabel.toLowerCase().includes(normalizedHtmlQuery)
   )), [htmlFiles, normalizedHtmlQuery]);
   const selectedHtml = htmlFiles.find(file => file.id === selectedHtmlId) || htmlFiles[0];
+
+  useEffect(() => {
+    setSelectedHtmlId(current => (
+      htmlFiles.some(file => file.id === current) ? current : preferredHtmlId
+    ));
+  }, [htmlFiles, preferredHtmlId, project.id]);
+
+  const sendThemeToDashboard = useCallback(() => {
+    htmlFrameRef.current?.contentWindow?.postMessage({
+      type: 'project-dashboard:set-theme',
+      theme,
+    }, '*');
+  }, [theme]);
+
+  useEffect(() => {
+    sendThemeToDashboard();
+  }, [sendThemeToDashboard, selectedHtml?.id]);
+
+  useEffect(() => {
+    const receiveDashboardTheme = (event: MessageEvent) => {
+      const dashboardWindow = htmlFrameRef.current?.contentWindow;
+      if (!dashboardWindow || event.source !== dashboardWindow) return;
+
+      const message = event.data;
+      if (!message || message.type !== 'project-dashboard:theme-change') return;
+      if (message.theme !== 'light' && message.theme !== 'dark') return;
+      onThemeChange(message.theme);
+    };
+
+    window.addEventListener('message', receiveDashboardTheme);
+    return () => window.removeEventListener('message', receiveDashboardTheme);
+  }, [onThemeChange]);
 
   useEffect(() => {
     if (!htmlFocusMode) return undefined;
@@ -219,7 +260,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                 aria-label="恢复顶部栏"
               >
                 <PanelTopOpen size={18} />
-                <span>恢复控件</span>
               </button>
             )}
 
@@ -239,7 +279,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                     >
                       <FileCode2 size={17} />
                       <span>
-                        <strong>{file.name}</strong>
+                        <strong>{file.title || file.name}</strong>
                         <small>{file.sourceLabel} / {file.relativePath}</small>
                       </span>
                     </button>
@@ -252,10 +292,12 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack })
                       <div className="html-preview-path mono">{selectedHtml.sourceLabel} / {selectedHtml.relativePath}</div>
                       <iframe
                         key={`${selectedHtml.id}:${htmlFocusMode ? 'focus' : 'normal'}`}
+                        ref={htmlFrameRef}
                         src={selectedHtml.url}
-                        title={`${project.projectName}: ${selectedHtml.name}`}
+                        title={`${project.projectName}: ${selectedHtml.title || selectedHtml.name}`}
                         sandbox="allow-scripts"
                         referrerPolicy="no-referrer"
+                        onLoad={sendThemeToDashboard}
                       />
                     </>
                   )}

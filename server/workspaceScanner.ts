@@ -3,6 +3,7 @@ import path from 'node:path';
 import { FileType, ProjectSnapshot, WorkspaceSnapshot } from '../types.ts';
 import { parseProjectTemplate } from '../services/templateParser.ts';
 import { ProjectHtmlSource, redactProjectDirectories, scanProjectHtml } from './projectHtml.ts';
+import { readStructuredProject } from './structuredProject.ts';
 
 const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist']);
 
@@ -32,8 +33,52 @@ export async function scanWorkspaceState(rootPath: string): Promise<WorkspaceSca
   const usedProjectIds = new Map<string, string>();
   const htmlSourcesByProject = new Map<string, ProjectHtmlSource[]>();
 
+  const reserveProjectId = (requestedId: string, relativePath: string): string => {
+    const existingPath = usedProjectIds.get(requestedId);
+    if (existingPath) {
+      warnings.push(`Duplicate project ID "${requestedId}" in ${existingPath} and ${relativePath}; using the path for ${relativePath}`);
+      return relativePath;
+    }
+    usedProjectIds.set(requestedId, relativePath);
+    return requestedId;
+  };
+
   const visit = async (directory: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    const manifestEntry = entries.find(entry => entry.isFile() && entry.name === 'project.json');
+    let structuredLoaded = false;
+
+    if (manifestEntry) {
+      const manifestPath = path.join(directory, manifestEntry.name);
+      const relativeManifest = path.relative(root, manifestPath).split(path.sep).join('/');
+      try {
+        const structured = await readStructuredProject(directory, root);
+        const requestedId = structured.snapshot.id;
+        const id = reserveProjectId(requestedId, relativeManifest);
+        const htmlFiles = structured.snapshot.htmlFiles?.map(file => ({
+          ...file,
+          url: id === requestedId
+            ? file.url
+            : file.url.replace(
+              `/api/projects/${encodeURIComponent(requestedId)}/`,
+              `/api/projects/${encodeURIComponent(id)}/`,
+            ),
+        }));
+        projects.push({
+          ...structured.snapshot,
+          id,
+          fileId: id,
+          ...(htmlFiles && { htmlFiles }),
+        });
+        htmlSourcesByProject.set(id, structured.htmlSources);
+        structured.warnings.forEach(warning => warnings.push(`${structured.snapshot.projectName}: ${warning}`));
+        structuredLoaded = true;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown structured project error';
+        warnings.push(`Could not read structured project ${relativeManifest}: ${message}`);
+      }
+    }
 
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
@@ -46,7 +91,11 @@ export async function scanWorkspaceState(rootPath: string): Promise<WorkspaceSca
         continue;
       }
 
-      if (!entry.isFile() || entry.name.toLowerCase() !== 'overview.md') continue;
+      if (
+        structuredLoaded
+        || !entry.isFile()
+        || entry.name.toLowerCase() !== 'overview.md'
+      ) continue;
 
       const relativePath = path.relative(root, absolutePath).split(path.sep).join('/');
       try {
@@ -61,13 +110,7 @@ export async function scanWorkspaceState(rootPath: string): Promise<WorkspaceSca
 
         if (parsed) {
           const requestedId = parsed.projectCode || relativePath;
-          const existingPath = usedProjectIds.get(requestedId);
-          const id = existingPath ? relativePath : requestedId;
-          if (existingPath) {
-            warnings.push(`Duplicate project ID "${requestedId}" in ${existingPath} and ${relativePath}; using the path for ${relativePath}`);
-          } else {
-            usedProjectIds.set(requestedId, relativePath);
-          }
+          const id = reserveProjectId(requestedId, relativePath);
           const htmlScan = await scanProjectHtml(id, overviewMarkdown);
           htmlSourcesByProject.set(id, htmlScan.sources);
           htmlScan.warnings.forEach(warning => warnings.push(`${parsed.projectName}: ${warning}`));

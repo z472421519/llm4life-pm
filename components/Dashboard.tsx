@@ -266,7 +266,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div className="progress-block">
                   <strong>{project.progress}%</strong>
                   <div className="progress-track"><span style={{ width: `${project.progress}%` }} /></div>
-                  <small>{project.tasks.filter(task => isTaskDone(task.status)).length}/{project.tasks.length} tasks</small>
+                  <small>
+                    {project.progressCompleted ?? project.tasks.filter(task => isTaskDone(task.status)).length}/
+                    {project.progressTotal ?? project.tasks.length} 项完成
+                  </small>
                 </div>
               </button>
             ))}

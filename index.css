@@ -478,10 +478,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .html-focus-restore {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
-  right: max(10px, env(safe-area-inset-right));
+  left: max(10px, env(safe-area-inset-left));
   z-index: 72;
+  width: 42px;
   height: 42px;
-  padding: 0 12px;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -491,10 +492,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
 }
 .html-focus-restore:hover { border-color: var(--accent); color: var(--accent); }
-.html-focus-restore span { font-size: 12px; white-space: nowrap; }
 .html-browser-layout {
   height: max(620px, calc(100vh - 190px));
   min-height: 0;

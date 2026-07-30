@@ -4,6 +4,9 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:3000';
+const expectedDashboardProject = process.env.EXPECTED_DASHBOARD_PROJECT || 'SPEED';
+const expectedDashboardTitle = process.env.EXPECTED_DASHBOARD_TITLE || 'SPEED Evaluation Progress';
+const expectedDashboardAnchor = process.env.EXPECTED_DASHBOARD_ANCHOR || '#benchmark-l1';
 const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const executablePath = process.env.CHROME_PATH || (existsSync(macChrome) ? macChrome : undefined);
 const viewports = [
@@ -141,12 +144,11 @@ async function assertLayout(page, label, titleSelector) {
 
 async function verifyProjectHtml(page, label) {
   const search = page.locator('.search-field input');
-  await search.fill('PoCFeedback');
-  const projectCard = page.locator('.project-card', { hasText: 'PoCFeedback' }).first();
+  await search.fill(expectedDashboardProject);
+  const projectCard = page.locator('.project-card', { hasText: expectedDashboardProject }).first();
 
   if (!await projectCard.count()) {
-    await search.fill('');
-    return;
+    throw new Error(`${label}: expected dashboard project ${expectedDashboardProject} is missing`);
   }
 
   await projectCard.click();
@@ -156,13 +158,13 @@ async function verifyProjectHtml(page, label) {
 
   const htmlSearch = page.locator('.html-search-field input');
   if (!await htmlSearch.count()) {
-    throw new Error(`${label}: PoCFeedback has no indexed HTML files`);
+    throw new Error(`${label}: ${expectedDashboardProject} has no manifest-indexed HTML files`);
   }
 
-  await htmlSearch.fill('firmware-sok');
-  const fileButton = page.locator('.html-file-list button', { hasText: 'firmware-sok/index.html' }).first();
+  await htmlSearch.fill(expectedDashboardTitle);
+  const fileButton = page.locator('.html-file-list button', { hasText: expectedDashboardTitle }).first();
   if (!await fileButton.count()) {
-    throw new Error(`${label}: firmware-sok/index.html is missing from the HTML index`);
+    throw new Error(`${label}: ${expectedDashboardTitle} is missing from the HTML index`);
   }
   await fileButton.click();
 
@@ -174,13 +176,50 @@ async function verifyProjectHtml(page, label) {
   const bodyBox = await frameBody.boundingBox();
   const bodyText = (await frameBody.innerText()).trim();
   if (!bodyBox || bodyBox.width < 1 || bodyBox.height < 1 || bodyText.length < 20) {
-    throw new Error(`${label}: firmware-sok preview is blank`);
+    throw new Error(`${label}: ${expectedDashboardTitle} preview is blank`);
+  }
+
+  const sourceHash = await page.frameLocator('.html-preview iframe')
+    .locator('meta[name="generator-source-sha256"]')
+    .getAttribute('content');
+  if (!sourceHash || !/^[a-f0-9]{64}$/.test(sourceHash)) {
+    throw new Error(`${label}: dashboard generator source hash is missing or malformed`);
+  }
+
+  const flowTarget = page.frameLocator('.html-preview iframe')
+    .locator(`a.flow-node[href="${expectedDashboardAnchor}"]`)
+    .first();
+  if (!await flowTarget.count()) {
+    throw new Error(`${label}: dashboard flow anchor ${expectedDashboardAnchor} is missing`);
+  }
+  await flowTarget.click();
+  const activeHash = await frameBody.evaluate(() => window.location.hash);
+  if (activeHash !== expectedDashboardAnchor) {
+    throw new Error(`${label}: flow block did not navigate to ${expectedDashboardAnchor}`);
+  }
+
+  await waitForFrameTheme(frameBody, 'light', label);
+  await page.getByRole('button', { name: '切换到深色模式' }).click();
+  await waitForFrameTheme(frameBody, 'dark', label);
+  await page.frameLocator('.html-preview iframe').locator('#theme-toggle').click();
+  await page.getByRole('button', { name: '切换到深色模式' }).waitFor();
+  const outerDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+  if (outerDark) {
+    throw new Error(`${label}: iframe theme change did not update the outer dashboard`);
   }
 
   await assertLayout(page, `${label} HTML browser`, '.detail-title-block');
   await page.getByRole('button', { name: '隐藏顶部栏' }).click();
   await page.locator('.project-detail.html-focus-mode').waitFor();
   await page.frameLocator('.html-preview iframe').locator('h1').first().waitFor();
+  const restoreBox = await page.locator('.html-focus-restore').boundingBox();
+  const iframeThemeBox = await page.frameLocator('.html-preview iframe').locator('#theme-toggle').boundingBox();
+  if (!restoreBox || !iframeThemeBox) {
+    throw new Error(`${label}: focus-mode controls are not visible`);
+  }
+  if (boxesOverlap(restoreBox, iframeThemeBox)) {
+    throw new Error(`${label}: outer restore control overlaps the iframe theme control`);
+  }
   const focusLayout = await page.evaluate(() => {
     const detail = document.querySelector('.project-detail')?.getBoundingClientRect();
     const header = document.querySelector('.detail-header');
@@ -212,17 +251,33 @@ async function verifyProjectHtml(page, label) {
     throw new Error(`${label}: HTML focus mode did not maximize the preview`);
   }
   await page.screenshot({
-    path: path.join(tmpdir(), `project-html-focus-${label}.png`),
+    path: path.join(tmpdir(), `project-dashboard-html-focus-${label}.png`),
     fullPage: false,
   });
   await page.getByRole('button', { name: '恢复顶部栏' }).click();
   await page.locator('.project-detail:not(.html-focus-mode)').waitFor();
   await page.frameLocator('.html-preview iframe').locator('h1').first().waitFor();
   await page.screenshot({
-    path: path.join(tmpdir(), `project-html-${label}.png`),
+    path: path.join(tmpdir(), `project-dashboard-html-${label}.png`),
     fullPage: false,
   });
   await page.getByRole('button', { name: '返回项目看板' }).click();
   await page.locator('.dashboard').waitFor();
   await search.fill('');
+}
+
+async function waitForFrameTheme(bodyLocator, expectedTheme, label) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    if (await bodyLocator.getAttribute('data-theme') === expectedTheme) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error(`${label}: iframe theme did not become ${expectedTheme}`);
+}
+
+function boxesOverlap(left, right) {
+  return left.x < right.x + right.width
+    && left.x + left.width > right.x
+    && left.y < right.y + right.height
+    && left.y + left.height > right.y;
 }
