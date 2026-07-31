@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:3000';
 const expectedDashboardProject = process.env.EXPECTED_DASHBOARD_PROJECT || 'SPEED';
 const expectedDashboardTitle = process.env.EXPECTED_DASHBOARD_TITLE || 'SPEED Evaluation Progress';
-const expectedDashboardAnchor = process.env.EXPECTED_DASHBOARD_ANCHOR || '#benchmark-l1';
+const expectedDashboardAnchor = process.env.EXPECTED_DASHBOARD_ANCHOR || '#benchmark-byteorder';
 const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const executablePath = process.env.CHROME_PATH || (existsSync(macChrome) ? macChrome : undefined);
 const viewports = [
